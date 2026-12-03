@@ -1,6 +1,6 @@
 import './ui/styles.css';
 import * as THREE from 'three';
-import { createDebugGui, type PrototypeTuningState } from './core/debug';
+import type { PrototypeTuningState } from './core/debug';
 import { createInputController } from './core/input';
 import { createGameLoop } from './core/loop';
 import { DEFAULT_QUALITY_TIER, getQualityPreset, type QualityTier } from './core/quality';
@@ -27,10 +27,15 @@ function bootstrap(): void {
     throw new Error('Oyun kök elemanları bulunamadı.');
   }
 
-  const fpsBadge = document.createElement('div');
-  fpsBadge.className = 'fps-badge';
-  fpsBadge.textContent = '-- FPS';
-  uiRoot.appendChild(fpsBadge);
+  const isDebug = new URLSearchParams(window.location.search).has('debug');
+
+  let fpsBadge: HTMLDivElement | null = null;
+  if (isDebug) {
+    fpsBadge = document.createElement('div');
+    fpsBadge.className = 'fps-badge';
+    fpsBadge.textContent = '-- FPS';
+    uiRoot.appendChild(fpsBadge);
+  }
 
   const statusBanner = document.createElement('div');
   statusBanner.className = 'status-banner';
@@ -88,7 +93,9 @@ function bootstrap(): void {
       },
     });
   } catch {
-    fpsBadge.hidden = true;
+    if (fpsBadge) {
+      fpsBadge.hidden = true;
+    }
     hintPill.classList.add('is-hidden');
     showStatus('Bu tarayıcıda WebGL2 başlatılamadı.');
     return;
@@ -181,54 +188,58 @@ function bootstrap(): void {
     },
   });
 
-  // Canlı parametre ayarı (lil-gui)
-  const applyQualityTier = (tier: QualityTier): void => {
-    const preset = getQualityPreset(tier);
-    gameRenderer.setQuality(preset);
-    ocean.setQuality(preset);
-    sky.setQuality(preset);
-    post.setQuality(preset);
-    post.resize(window.innerWidth, window.innerHeight);
-  };
+  // Canlı parametre ayarı (lil-gui) yalnızca ?debug parametresiyle ve dinamik import ile yüklenir
+  if (isDebug) {
+    const applyQualityTier = (tier: QualityTier): void => {
+      const preset = getQualityPreset(tier);
+      gameRenderer.setQuality(preset);
+      ocean.setQuality(preset);
+      sky.setQuality(preset);
+      post.setQuality(preset);
+      post.resize(window.innerWidth, window.innerHeight);
+    };
 
-  createDebugGui(tuning, {
-    onAmpChange: (amp) => {
-      moonBody.targetAmp = amp;
-    },
-    onTideScaleChange: (scale) => {
-      planetTerrain.updateTideScale(scale);
-      ocean.setTideScale(scale);
-    },
-    onResponseChange: (response) => {
-      moonBody.response = response;
-    },
-    onDepthFalloffChange: (falloff) => {
-      ocean.setDepthFalloff(falloff);
-    },
-    onBiolumIntensityChange: (intensity) => {
-      ocean.setBiolumIntensity(intensity);
-    },
-    onBloomIntensityChange: (intensity) => {
-      post.setBloomIntensity(intensity);
-    },
-    onQualityTierChange: applyQualityTier,
-    onColorsChange: (state) => {
-      scene.background = new THREE.Color(state.skyZenith);
-      sky.setColors(state.skyZenith, state.skyHorizon);
-      moonVisual.setColor(state.moonColor);
-      ocean.setPalette({
-        deepColor: state.deepColor,
-        shallowColor: state.shallowColor,
-        foamColor: state.foamColor,
-        biolumColor: state.biolumColor,
-        skyHorizonColor: state.skyHorizon,
-        moonColor: state.moonColor,
+    void import('./core/debug').then(({ createDebugGui }) => {
+      createDebugGui(tuning, {
+        onAmpChange: (amp) => {
+          moonBody.targetAmp = amp;
+        },
+        onTideScaleChange: (scale) => {
+          planetTerrain.updateTideScale(scale);
+          ocean.setTideScale(scale);
+        },
+        onResponseChange: (response) => {
+          moonBody.response = response;
+        },
+        onDepthFalloffChange: (falloff) => {
+          ocean.setDepthFalloff(falloff);
+        },
+        onBiolumIntensityChange: (intensity) => {
+          ocean.setBiolumIntensity(intensity);
+        },
+        onBloomIntensityChange: (intensity) => {
+          post.setBloomIntensity(intensity);
+        },
+        onQualityTierChange: applyQualityTier,
+        onColorsChange: (state) => {
+          scene.background = new THREE.Color(state.skyZenith);
+          sky.setColors(state.skyZenith, state.skyHorizon);
+          moonVisual.setColor(state.moonColor);
+          ocean.setPalette({
+            deepColor: state.deepColor,
+            shallowColor: state.shallowColor,
+            foamColor: state.foamColor,
+            biolumColor: state.biolumColor,
+            skyHorizonColor: state.skyHorizon,
+            moonColor: state.moonColor,
+          });
+        },
+        onResetCamera: () => {
+          orbitCamera.reset();
+        },
       });
-    },
-    onResetCamera: () => {
-      orbitCamera.reset();
-    },
-  });
+    });
+  }
 
   const handleResize = (): void => {
     const width = window.innerWidth;
@@ -242,12 +253,12 @@ function bootstrap(): void {
 
   let elapsedSec = 0;
 
-  const loop = createGameLoop({
-    onTick: (dt) => {
+  const loopCallbacks = {
+    onTick: (dt: number): void => {
       elapsedSec += dt;
       stepBodies(bodies, dt);
     },
-    onRender: (_alpha, frameDt) => {
+    onRender: (_alpha: number, frameDt: number): void => {
       orbitCamera.update(frameDt, input.isDraggingCamera);
 
       // Ay görseli oyuncunun sürüklediği hedef konumu takip ederken,
@@ -269,10 +280,18 @@ function bootstrap(): void {
       ocean.sync(bodies, elapsedSec, moonVisual.renderDir, previewAlpha);
       post.render();
     },
-    onFps: (fps) => {
-      fpsBadge.textContent = `${fps} FPS`;
-    },
-  });
+    ...(fpsBadge
+      ? {
+          onFps: (fps: number): void => {
+            if (fpsBadge) {
+              fpsBadge.textContent = `${fps} FPS`;
+            }
+          },
+        }
+      : {}),
+  };
+
+  const loop = createGameLoop(loopCallbacks);
 
   loop.start();
 }

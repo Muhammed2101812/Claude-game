@@ -36,6 +36,7 @@ npx vitest run tests/rng.test.ts
 
 1. Bilgisayar ve telefon aynı Wi-Fi ağında olsun.
 2. `npm run dev:host` çalıştırın; terminalde gösterilen yerel ağ adresini (`http://192.168.x.x:5173`) telefon tarayıcısında açın.
+3. FPS rozetini ve canlı parametre panelini (`lil-gui`) açmak için adresin sonuna `?debug` ekleyin (ör. `http://192.168.x.x:5173/?debug` veya `https://claude-game.muhammedz191101.workers.dev/?debug`).
 
 ## Statik Dağıtım (Cloudflare Pages)
 

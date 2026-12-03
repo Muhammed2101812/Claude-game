@@ -46,7 +46,7 @@ Full check before any hand-off, the same as CI (`.github/workflows/ci.yml`):
 npm run format:check && npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-The deployed build is at https://claude-game.muhammedz191101.workers.dev/ (Cloudflare, built from the repo).
+The deployed build is at https://claude-game.muhammedz191101.workers.dev/ (Cloudflare, built from the repo). Append `?debug` to the URL (locally or deployed) to show the FPS badge and load the `lil-gui` tuning panel on a phone.
 
 ## Stack
 
