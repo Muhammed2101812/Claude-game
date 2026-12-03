@@ -4,7 +4,47 @@ Tarayıcıda, mobil öncelikli oynanan bir **gelgit bulmaca oyunu**. Oyuncu bir 
 
 - **Platform:** Mobil tarayıcı (dikey ekran), masaüstünde de oynanabilir
 - **Teknoloji:** Three.js + TypeScript + Vite
-- **Durum:** Planlama aşaması
+- **Durum:** Faz 0 – Kurulum (boş 60 fps Three.js sahnesi ve altyapı hazır)
+
+## Geliştirme
+
+Node.js 22+ gerekir.
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm run dev:host     # Yerel ağdan telefonda test (vite --host)
+```
+
+Doğrulama komutları:
+
+```bash
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Tek bir Vitest test dosyasını çalıştırmak için:
+
+```bash
+npx vitest run tests/rng.test.ts
+```
+
+## Telefonda Test
+
+1. Bilgisayar ve telefon aynı Wi-Fi ağında olsun.
+2. `npm run dev:host` çalıştırın; terminalde gösterilen yerel ağ adresini (`http://192.168.x.x:5173`) telefon tarayıcısında açın.
+
+## Statik Dağıtım (Cloudflare Pages)
+
+Repo Cloudflare Pages'a doğrudan bağlanmaya hazırdır:
+
+- **Build command:** `npm run build`
+- **Build output directory:** `dist`
+- **Node sürümü:** `22` (`.node-version` ile sabitlenmiştir)
+- Önbellek ve güvenlik başlıkları `public/_headers` üzerinden uygulanır.
 
 ## Dokümanlar
 

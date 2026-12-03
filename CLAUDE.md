@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-"Gelgit" (working title) is a mobile-first browser puzzle game: the player drags the **Moon** around a tiny ocean planet to control tides (float ships to harbors, expose sand paths for villagers, avoid flooding villages). It is in the **planning stage**: the repo contains only design documents, no code, `package.json` or build tooling yet. When Phase 0 (`docs/04-yol-haritasi.md`) adds tooling, add the real build/lint/test commands here (including how to run a single Vitest test).
+"Gelgit" (working title) is a mobile-first browser puzzle game: the player drags the **Moon** around a tiny ocean planet to control tides (float ships to harbors, expose sand paths for villagers, avoid flooding villages). **Phase 0** (`docs/04-yol-haritasi.md`) tooling, folder structure, CI, and an empty 60 fps WebGL2 Three.js scene are in place.
 
 The design docs are the source of truth and are written in **Turkish** (English technical terms kept). Write player-facing text and docs in Turkish too.
 
@@ -13,9 +13,22 @@ The design docs are the source of truth and are written in **Turkish** (English 
 - `docs/03-bolum-tasarimi.md`: chapter/level design and the level JSON schema
 - `docs/04-yol-haritasi.md`: phases with task checklists and acceptance criteria. Don't start a phase until the previous phase's criteria are met.
 
-## Planned stack
+## Commands
 
-Three.js (WebGL2 `WebGLRenderer`, not WebGPU), TypeScript strict, Vite, pmndrs `postprocessing` for bloom, vanilla-TS DOM/CSS overlay for UI (no UI drawn in canvas), Vitest + Playwright, PWA on static hosting. Pin dependency versions exactly (no `^`).
+- `npm run dev` — start local Vite dev server (`http://localhost:5173`)
+- `npm run dev:host` — expose Vite dev server on LAN (`vite --host`) for phone testing
+- `npm run build` — typecheck (`tsc --noEmit`) and build production bundle into `dist/`
+- `npm run preview` / `npm run preview:host` — serve built `dist/` locally (or on LAN)
+- `npm run typecheck` — run strict TypeScript typecheck
+- `npm run lint` / `npm run lint:fix` — run ESLint (enforces `src/sim/` purity rules)
+- `npm run format` / `npm run format:check` — format or check formatting with Prettier
+- `npm test` — run all Vitest tests once
+- `npm run test:watch` — run Vitest in watch mode
+- `npx vitest run tests/rng.test.ts` — run a single Vitest test file (or add `-t "test name"` for a single test case)
+
+## Stack
+
+Three.js (WebGL2 `WebGLRenderer`, not WebGPU), TypeScript strict, Vite, pmndrs `postprocessing` for bloom, vanilla-TS DOM/CSS overlay for UI (no UI drawn in canvas), Vitest + Playwright (Phase 4), PWA on static hosting. Pin dependency versions exactly (`.npmrc` enforces `save-exact=true`, no `^`).
 
 ## Architecture invariants
 

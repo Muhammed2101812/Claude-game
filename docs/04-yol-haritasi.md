@@ -17,13 +17,13 @@ Faz 6  Yayın ve dağıtım     ▓▓
 ## Faz 0 – Kurulum (~1–2 gün)
 
 **Görevler**
-- [ ] Vite + TypeScript (strict) projesi, `three` ve `postprocessing` tam sürümle sabitlenmiş
-- [ ] ESLint + Prettier
-- [ ] Vitest kurulumu, örnek test
-- [ ] Klasör yapısı (bkz. Teknik Mimari §2)
-- [ ] GitHub Actions: lint + test + build
-- [ ] Statik hosting'e otomatik deploy (Cloudflare Pages önerisi)
-- [ ] Telefonda test akışı: `vite --host` ile yerel ağdan erişim
+- [x] Vite + TypeScript (strict) projesi, `three` ve `postprocessing` tam sürümle sabitlenmiş
+- [x] ESLint + Prettier
+- [x] Vitest kurulumu, örnek test
+- [x] Klasör yapısı (bkz. Teknik Mimari §2)
+- [x] GitHub Actions: lint + test + build
+- [ ] Statik hosting'e otomatik deploy (Cloudflare Pages önerisi — proje hazır, Cloudflare hesabına bağlanmalı)
+- [x] Telefonda test akışı: `vite --host` ile yerel ağdan erişim
 
 **Kabul kriterleri**
 - Telefondan deploy edilmiş URL'ye girince boş bir three.js sahnesi 60 fps dönüyor.
