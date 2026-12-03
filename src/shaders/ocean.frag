@@ -86,8 +86,8 @@ void main() {
   vec3 normal = normalize(
     unitDir
     - vTideGrad * slopeScale
-    + tangent * (wA * 0.12 + wB * 0.085)
-    + bitangent * (wB * 0.12 - wA * 0.085)
+    + tangent * (wA * 0.08 + wB * 0.055)
+    + bitangent * (wB * 0.08 - wA * 0.055)
   );
 
   vec3 viewDir = normalize(cameraPosition - vWorldPos);
@@ -105,11 +105,17 @@ void main() {
   vec3 skyReflect = mix(uSkyHorizonColor, uMoonColor * 0.78, 0.24 + 0.46 * moonDiffuse);
   litColor = mix(litColor, skyReflect, fresnel * 0.58);
 
-  // Ay parıltı yolu (kırık dalga parıltıları + yumuşak yansıma yolu)
+  // Ay parıltı yolu: hafif yansıma tonu + dalga kırılımlarıyla maskelenmiş ayrık küçük ışıltılar
   vec3 halfVec = normalize(moonDir + viewDir);
-  float specTight = pow(max(dot(normal, halfVec), 0.0), 150.0);
-  float specBroad = pow(max(dot(normal, halfVec), 0.0), 22.0);
-  litColor += uMoonColor * (specTight * 1.45 + specBroad * 0.20);
+  float ndoth = max(dot(normal, halfVec), 0.0);
+  float specSheen = pow(ndoth, 38.0) * 0.055;
+  float glitterEnv = pow(ndoth, 185.0);
+  float sparkleWave =
+    sin(unitDir.x * 84.0 + unitDir.z * 62.0 + uTime * 2.1 + wA * 7.0) *
+    sin(unitDir.y * 76.0 - unitDir.x * 54.0 - uTime * 1.7 + wB * 7.0);
+  float sparkleMask = smoothstep(0.35, 0.88, sparkleWave * 0.5 + 0.5 + (wA + wB) * 0.42);
+  float specGlint = glitterEnv * (0.18 + 0.82 * sparkleMask) * 0.92;
+  litColor += uMoonColor * (specGlint + specSheen);
 
   // Arka yüz kabarmasında çok ince ay-beyazı kenar parıltısı (çift kabarma ipucu)
   float antipodeGlow = pow(max(dot(unitDir, -moonDir), 0.0), 4.0) * fresnel;
