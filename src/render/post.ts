@@ -1,4 +1,11 @@
-import { BloomEffect, EffectComposer, EffectPass, RenderPass } from 'postprocessing';
+import {
+  BloomEffect,
+  EffectComposer,
+  EffectPass,
+  RenderPass,
+  ToneMappingEffect,
+  ToneMappingMode,
+} from 'postprocessing';
 import * as THREE from 'three';
 import type { QualityPreset } from '../core/quality';
 
@@ -11,8 +18,9 @@ export interface PostPipeline {
 }
 
 /**
- * pmndrs postprocessing ile yarım çözünürlüklü seçici Bloom hattı.
- * Düşük kalite kademesinde (bloom: 'off') doğrudan WebGLRenderer.render() çağrılır.
+ * pmndrs postprocessing ile yarım çözünürlüklü seçici Bloom + ACES Filmic tone mapping hattı.
+ * Düşük kalite kademesinde (bloom: 'off') doğrudan WebGLRenderer.render() çağrılır;
+ * her iki yolda da ACES Filmic + sRGB dönüşümü tam olarak bir kez uygulanır.
  */
 export function createPostPipeline(
   renderer: THREE.WebGLRenderer,
@@ -39,7 +47,11 @@ export function createPostPipeline(
     resolutionScale: 0.5,
   });
 
-  const effectPass = new EffectPass(camera, bloomEffect);
+  const toneMappingEffect = new ToneMappingEffect({
+    mode: ToneMappingMode.ACES_FILMIC,
+  });
+
+  const effectPass = new EffectPass(camera, bloomEffect, toneMappingEffect);
   composer.addPass(effectPass);
 
   const applyQuality = (q: QualityPreset): void => {

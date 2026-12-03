@@ -138,4 +138,6 @@ void main() {
 
   // Kenarlarda çok hafif sığ saydamlık hissi ama derinlik bütünlüğünü koruyarak opak render
   gl_FragColor = vec4(litColor, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
