@@ -15,7 +15,7 @@ import { createMoonBody, setBodyTarget, stepBodies } from './sim/bodies';
 import { createTerrainSampler, PROTOTYPE_TERRAIN } from './sim/terrain';
 
 const PLANET_RADIUS = 10;
-const MOON_ORBIT_RADIUS = 17.5;
+const MOON_ORBIT_RADIUS = 14;
 const MOON_RADIUS = 1.65;
 const MOON_HIT_RADIUS = MOON_RADIUS * 2.8;
 
@@ -101,9 +101,10 @@ function bootstrap(): void {
     fov: 45,
     defaultAzimuth: 0.65,
     defaultElevation: 0.42,
-    baseDistance: 36,
-    minDistance: 21,
-    maxDistance: 78,
+    orbitRadius: MOON_ORBIT_RADIUS,
+    moonRadius: MOON_RADIUS,
+    fitMargin: 0.04,
+    minDistance: 20,
   });
 
   // Simülasyon durumu (saf TypeScript)

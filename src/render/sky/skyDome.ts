@@ -20,7 +20,7 @@ export function createSkyDome(
   zenithHex = '#0B1026',
   horizonHex = '#2A2F5B',
 ): SkyDome {
-  const geometry = new THREE.SphereGeometry(120, 32, 24);
+  const geometry = new THREE.SphereGeometry(260, 32, 24);
   const uniforms = {
     uTime: { value: 0 },
     uStarDensity: { value: starDensityFromCount(quality.starCount) },

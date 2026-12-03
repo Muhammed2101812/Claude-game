@@ -4,24 +4,102 @@ export interface OrbitCameraOptions {
   fov?: number;
   defaultAzimuth?: number;
   defaultElevation?: number;
-  baseDistance?: number;
+  orbitRadius?: number;
+  moonRadius?: number;
+  fitMargin?: number;
   minDistance?: number;
-  maxDistance?: number;
+}
+
+const FIT_SAMPLE_COUNT = 72;
+
+/**
+ * Verilen viewport oranı, dikey görüş açısı, yörünge ve Ay yarıçapı için
+ * halkanın tüm noktaları ve Ay diski kenar payıyla ekrana sığacak minimum kamera mesafesini hesaplar.
+ *
+ * `margin`, NDC kenar payıdır (ör. 0.04 => tüm noktalar |ndc| <= 0.96 içinde kalır).
+ */
+export function computeFitDistance(
+  aspect: number,
+  fovYDeg: number,
+  orbitRadius: number,
+  moonRadius: number,
+  margin = 0.04,
+  elevation = 0.42,
+): number {
+  const safeAspect = Math.max(0.2, aspect);
+  const fovRad = THREE.MathUtils.degToRad(fovYDeg);
+  const tanHalfFovY = Math.tan(fovRad * 0.5);
+  const tanHalfFovX = tanHalfFovY * safeAspect;
+  const maxNdcAllowed = Math.max(0.5, 1 - margin);
+
+  const sinEl = Math.sin(elevation);
+  const cosEl = Math.cos(elevation);
+
+  const maxProjectedNdc = (distance: number): number => {
+    let maxExtent = 0;
+    for (let i = 0; i < FIT_SAMPLE_COUNT; i += 1) {
+      const theta = (i / FIT_SAMPLE_COUNT) * Math.PI * 2;
+      const vx = orbitRadius * Math.cos(theta);
+      const vy = -orbitRadius * Math.sin(theta) * sinEl;
+      const depth = distance - orbitRadius * Math.sin(theta) * cosEl;
+
+      if (depth <= moonRadius + 0.1) {
+        return Infinity;
+      }
+
+      const lx = Math.hypot(vx, depth);
+      const ly = Math.hypot(vy, depth);
+      const alphaX = Math.atan2(Math.abs(vx), depth) + Math.asin(Math.min(0.999, moonRadius / lx));
+      const alphaY = Math.atan2(Math.abs(vy), depth) + Math.asin(Math.min(0.999, moonRadius / ly));
+
+      if (alphaX >= Math.PI * 0.49 || alphaY >= Math.PI * 0.49) {
+        return Infinity;
+      }
+
+      const ndcX = Math.tan(alphaX) / tanHalfFovX;
+      const ndcY = Math.tan(alphaY) / tanHalfFovY;
+      if (ndcX > maxExtent) maxExtent = ndcX;
+      if (ndcY > maxExtent) maxExtent = ndcY;
+    }
+    return maxExtent;
+  };
+
+  let lo = orbitRadius * cosEl + moonRadius + 1;
+  let hi = Math.max(lo * 2, 260);
+  while (maxProjectedNdc(hi) > maxNdcAllowed && hi < 2000) {
+    hi *= 2;
+  }
+
+  for (let iter = 0; iter < 40; iter += 1) {
+    const mid = (lo + hi) * 0.5;
+    if (maxProjectedNdc(mid) > maxNdcAllowed) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+
+  return hi;
 }
 
 /**
  * Gezegen etrafında ataletli yörünge kamera ve pinch/tekerlek zoom denetleyicisi.
- * Dikey mobil ekranlarda (aspect < 1) gezegen + Ay yörüngesini kadraja sığdırmak için
- * başlangıç mesafesini otomatik uyarlar.
+ * Başlangıçta ve ekran boyutu/yönü değiştiğinde halkanın tamamını ve Ay yarıçapını
+ * ekrana sığdıracak mesafeyi `computeFitDistance` ile hesaplar.
  */
 export class OrbitCameraController {
   readonly camera: THREE.PerspectiveCamera;
 
+  private readonly fov: number;
   private readonly defaultAzimuth: number;
   private readonly defaultElevation: number;
-  private readonly baseDistance: number;
+  private readonly orbitRadius: number;
+  private readonly moonRadius: number;
+  private readonly fitMargin: number;
   private readonly minDistance: number;
-  private readonly maxDistance: number;
+
+  private fitDistance: number;
+  private maxDistance: number;
 
   private azimuth: number;
   private elevation: number;
@@ -40,34 +118,47 @@ export class OrbitCameraController {
 
   constructor(width: number, height: number, options: OrbitCameraOptions = {}) {
     const aspect = width / Math.max(1, height);
-    this.camera = new THREE.PerspectiveCamera(options.fov ?? 45, aspect, 0.5, 300);
+    this.fov = options.fov ?? 45;
+    this.camera = new THREE.PerspectiveCamera(this.fov, aspect, 0.5, 600);
 
-    this.defaultAzimuth = options.defaultAzimuth ?? 0.55;
+    this.defaultAzimuth = options.defaultAzimuth ?? 0.65;
     this.defaultElevation = options.defaultElevation ?? 0.42;
-    this.baseDistance = options.baseDistance ?? 36;
+    this.orbitRadius = options.orbitRadius ?? 14;
+    this.moonRadius = options.moonRadius ?? 1.65;
+    this.fitMargin = options.fitMargin ?? 0.04;
     this.minDistance = options.minDistance ?? 20;
-    this.maxDistance = options.maxDistance ?? 78;
 
-    const initialDist = this.computeResponsiveDistance(aspect);
+    this.fitDistance = computeFitDistance(
+      aspect,
+      this.fov,
+      this.orbitRadius,
+      this.moonRadius,
+      this.fitMargin,
+      this.defaultElevation,
+    );
+    this.maxDistance = Math.max(this.fitDistance * 1.5, this.minDistance + 10);
+
     this.azimuth = this.defaultAzimuth;
     this.elevation = this.defaultElevation;
-    this.distance = initialDist;
+    this.distance = this.fitDistance;
 
     this.targetAzimuth = this.azimuth;
     this.targetElevation = this.elevation;
-    this.targetDistance = initialDist;
+    this.targetDistance = this.fitDistance;
 
     this.applyTransform();
   }
 
-  private computeResponsiveDistance(aspect: number): number {
-    // Dikey telefonda (ör. aspect = 0.48) tüm yörünge halkasının sığması için mesafeyi ölçekle
-    const portraitScale = aspect < 1 ? Math.min(1.92, 1.06 / Math.max(aspect, 0.48)) : 1;
-    return THREE.MathUtils.clamp(
-      this.baseDistance * portraitScale,
-      this.minDistance,
-      this.maxDistance,
-    );
+  get currentFitDistance(): number {
+    return this.fitDistance;
+  }
+
+  get currentMaxDistance(): number {
+    return this.maxDistance;
+  }
+
+  get currentDistance(): number {
+    return this.distance;
   }
 
   /** Sürükleme hareketi (piksel cinsinden delta). */
@@ -99,20 +190,40 @@ export class OrbitCameraController {
     );
   }
 
-  /** Çift dokunmada varsayılan açı ve mesafeye yumuşak dönüş. */
+  /** Çift dokunmada varsayılan açı ve fit mesafesine yumuşak dönüş. */
   reset(): void {
     this.isResetting = true;
     this.velAzimuth = 0;
     this.velElevation = 0;
     this.targetAzimuth = this.defaultAzimuth;
     this.targetElevation = this.defaultElevation;
-    this.targetDistance = this.computeResponsiveDistance(this.camera.aspect);
+    this.targetDistance = this.fitDistance;
   }
 
   resize(width: number, height: number): void {
     const aspect = width / Math.max(1, height);
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+
+    const prevFit = this.fitDistance;
+    const zoomRatio = prevFit > 0 ? this.targetDistance / prevFit : 1;
+
+    this.fitDistance = computeFitDistance(
+      aspect,
+      this.fov,
+      this.orbitRadius,
+      this.moonRadius,
+      this.fitMargin,
+      this.defaultElevation,
+    );
+    this.maxDistance = Math.max(this.fitDistance * 1.5, this.minDistance + 10);
+    this.targetDistance = THREE.MathUtils.clamp(
+      this.fitDistance * zoomRatio,
+      this.minDistance,
+      this.maxDistance,
+    );
+    this.distance = THREE.MathUtils.clamp(this.distance, this.minDistance, this.maxDistance);
+    this.applyTransform();
   }
 
   update(dt: number, isUserDragging: boolean): void {
