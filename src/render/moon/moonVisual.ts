@@ -125,17 +125,29 @@ void main() {
   vec3 N = normalize(vNormalDir);
   vec3 V = normalize(cameraPosition - vWorldPos);
 
-  // Stilize yumuşak krater deseni
-  float maria = noise3D(p * 3.1);
-  float craters = noise3D(p * 8.5);
-  float surfaceShade = 0.86 + maria * 0.18 - smoothstep(0.62, 0.84, craters) * 0.16;
+  // Stilize ay denizleri (maria) ve çok ölçekli krater kontrastı
+  float maria = noise3D(p * 2.5 + vec3(0.4, -0.7, 1.1));
+  float cratersBig = noise3D(p * 6.2 + vec3(-1.3, 0.9, 0.5));
+  float cratersFine = noise3D(p * 13.5 + vec3(2.1, -1.6, -0.8));
 
-  // Kenar parıltısı (bloom'u zarifçe besler)
-  float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.2);
-  float emissiveBoost = 1.08 + uDragBoost * 0.25 + rim * 0.42;
+  float mariaShade = mix(0.46, 0.96, smoothstep(0.28, 0.74, maria));
+  float craterBowl = smoothstep(0.58, 0.82, cratersBig) * 0.30
+                   + smoothstep(0.62, 0.86, cratersFine) * 0.14;
+  float surfaceShade = clamp(mariaShade - craterBowl, 0.28, 1.0);
 
-  vec3 col = uMoonColor * surfaceShade * emissiveBoost;
-  gl_FragColor = vec4(col, 1.0);
+  // Hafif 3B küre hacmi (düz disk hissini kırar)
+  float ndotv = clamp(dot(N, V), 0.0, 1.0);
+  float sphereForm = 0.76 + 0.24 * pow(ndotv, 0.65);
+
+  // Gövdeyi ACES altında kraterler ve sıcak ton seçilecek seviyede tut (~0.78),
+  // bloom'u ağırlıklı olarak kenar parıltısı (rim) ve hale sprite'ı beslesin.
+  vec3 mariaTint = mix(vec3(0.86, 0.76, 0.62), vec3(1.0, 0.98, 0.94), smoothstep(0.35, 0.75, maria));
+  float bodyLevel = 0.80 + uDragBoost * 0.24;
+  float rim = pow(1.0 - ndotv, 2.7);
+  vec3 bodyCol = uMoonColor * mariaTint * surfaceShade * sphereForm * bodyLevel;
+  vec3 rimGlow = uMoonColor * rim * (1.28 + uDragBoost * 0.48);
+
+  gl_FragColor = vec4(bodyCol + rimGlow, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
