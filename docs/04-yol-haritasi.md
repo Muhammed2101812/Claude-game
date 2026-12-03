@@ -22,7 +22,7 @@ Faz 6  Yayın ve dağıtım     ▓▓
 - [x] Vitest kurulumu, örnek test
 - [x] Klasör yapısı (bkz. Teknik Mimari §2)
 - [x] GitHub Actions: lint + test + build
-- [ ] Statik hosting'e otomatik deploy (Cloudflare Pages önerisi — proje hazır, Cloudflare hesabına bağlanmalı)
+- [x] Statik hosting'e otomatik deploy (Cloudflare Pages önerisi)
 - [x] Telefonda test akışı: `vite --host` ile yerel ağdan erişim
 
 **Kabul kriterleri**
