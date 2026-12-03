@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../sim/vec3';
+import {
+  buildViewProjectionMatrix,
+  equatorialAngleToDir,
+  equatorialDirToAngle,
+  OrbitDialPicker,
+  type OrbitPickParams,
+} from './orbitPick';
 
 export type DragMode = 'none' | 'moon' | 'camera' | 'pinch';
 
 export interface InputCallbacks {
   getMoonWorldPos: () => THREE.Vector3;
+  getMoonTargetDir: () => Vec3;
   onMoonTarget: (dir: Vec3) => void;
   onMoonDragChange: (dragging: boolean) => void;
   onCameraOrbit: (dx: number, dy: number, viewportMinDim: number) => void;
@@ -36,6 +44,7 @@ interface PointerPos {
  * Yalnızca Pointer Events kullanan mobil-öncelikli girdi yöneticisi.
  * - Ay dokunma alanı genişletilmiştir (>= 2.5x görsel yarıçap).
  * - Sürükleme başında mod kilitlenir ('moon' veya 'camera'), ortada değişmez.
+ * - Ay sürüklemesi kadran (dial) eşlemesi + göreli mod kullanır (ilk dokunuşta zıplamaz).
  * - İki parmak pinch ve fare tekerleği zoom yapar; çift dokunma kamerayı sıfırlar.
  */
 export function createInputController(options: InputOptions): InputController {
@@ -51,48 +60,39 @@ export function createInputController(options: InputOptions): InputController {
   let lastTapX = 0;
   let lastTapY = 0;
 
-  // Döngü / event içinde nesne oluşturmamak için ön-tahsisli vektörler
+  // Event handler içinde nesne oluşturmamak için ön-tahsisli nesneler
   const ndc = new THREE.Vector2();
   const raycaster = new THREE.Raycaster();
   const moonHitSphere = new THREE.Sphere(new THREE.Vector3(), moonHitRadius);
-  const orbitSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), orbitRadius);
-  const equatorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  const hitPoint = new THREE.Vector3();
+  const vpMatrix = new THREE.Matrix4();
+  const dialPicker = new OrbitDialPicker();
+  const pickParams: {
+    viewProjectionMatrix: THREE.Matrix4;
+    viewportWidth: number;
+    viewportHeight: number;
+    orbitRadius: number;
+  } = {
+    viewProjectionMatrix: vpMatrix,
+    viewportWidth: 1,
+    viewportHeight: 1,
+    orbitRadius,
+  };
 
-  const updateRay = (clientX: number, clientY: number): void => {
-    const rect = canvas.getBoundingClientRect();
+  const refreshPickParams = (rect: DOMRect): OrbitPickParams => {
+    buildViewProjectionMatrix(camera, vpMatrix);
+    pickParams.viewportWidth = Math.max(1, rect.width);
+    pickParams.viewportHeight = Math.max(1, rect.height);
+    return pickParams;
+  };
+
+  const hitTestMoon = (clientX: number, clientY: number, rect: DOMRect): boolean => {
     const w = Math.max(1, rect.width);
     const h = Math.max(1, rect.height);
     ndc.set(((clientX - rect.left) / w) * 2 - 1, -((clientY - rect.top) / h) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
-  };
-
-  const hitTestMoon = (clientX: number, clientY: number): boolean => {
-    updateRay(clientX, clientY);
     moonHitSphere.center.copy(callbacks.getMoonWorldPos());
     moonHitSphere.radius = moonHitRadius;
     return raycaster.ray.intersectsSphere(moonHitSphere);
-  };
-
-  const projectPointerToEquatorialDir = (clientX: number, clientY: number): Vec3 | null => {
-    updateRay(clientX, clientY);
-
-    // Önce yörünge küresiyle kesişimi dene (kameraya bakan ön yarımküre)
-    let hit = raycaster.ray.intersectSphere(orbitSphere, hitPoint);
-    if (!hit) {
-      // Ekran kenarlarında küre dışına taşılırsa ekvator düzlemiyle kesiştir
-      hit = raycaster.ray.intersectPlane(equatorPlane, hitPoint);
-    }
-    if (!hit) {
-      return null;
-    }
-
-    // Ekvator kilidi: y = 0 düzlemine izdüşürüp birimleştir
-    const len = Math.hypot(hitPoint.x, hitPoint.z);
-    if (len < 1e-5) {
-      return null;
-    }
-    return { x: hitPoint.x / len, y: 0, z: hitPoint.z / len };
   };
 
   const computePinchDistance = (): number => {
@@ -113,14 +113,20 @@ export function createInputController(options: InputOptions): InputController {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointers.size === 1) {
-      if (hitTestMoon(e.clientX, e.clientY)) {
+      const rect = canvas.getBoundingClientRect();
+      if (hitTestMoon(e.clientX, e.clientY, rect)) {
         mode = 'moon';
         activeMoonPointerId = e.pointerId;
         callbacks.onMoonDragChange(true);
-        const dir = projectPointerToEquatorialDir(e.clientX, e.clientY);
-        if (dir) {
-          callbacks.onMoonTarget(dir);
-        }
+
+        const params = refreshPickParams(rect);
+        const moonAngle = equatorialDirToAngle(callbacks.getMoonTargetDir());
+        dialPicker.beginRelativeDrag(
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+          moonAngle,
+          params,
+        );
       } else {
         // Çift dokunma kontrolü (boş alanda)
         const now = performance.now();
@@ -157,9 +163,15 @@ export function createInputController(options: InputOptions): InputController {
     prev.y = e.clientY;
 
     if (mode === 'moon' && e.pointerId === activeMoonPointerId) {
-      const dir = projectPointerToEquatorialDir(e.clientX, e.clientY);
-      if (dir) {
-        callbacks.onMoonTarget(dir);
+      const rect = canvas.getBoundingClientRect();
+      const params = refreshPickParams(rect);
+      const nextAngle = dialPicker.updateRelativeDrag(
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+        params,
+      );
+      if (nextAngle !== null) {
+        callbacks.onMoonTarget(equatorialAngleToDir(nextAngle));
       }
     } else if (mode === 'camera' && e.pointerId === activeCameraPointerId) {
       const minDim = Math.min(window.innerWidth, window.innerHeight);
@@ -182,6 +194,7 @@ export function createInputController(options: InputOptions): InputController {
     if (mode === 'moon' && e.pointerId === activeMoonPointerId) {
       activeMoonPointerId = null;
       mode = 'none';
+      dialPicker.endRelativeDrag();
       callbacks.onMoonDragChange(false);
     } else if (mode === 'pinch') {
       if (pointers.size < 2) {
@@ -195,6 +208,7 @@ export function createInputController(options: InputOptions): InputController {
 
     if (pointers.size === 0 && mode !== 'none') {
       if (mode === 'moon') {
+        dialPicker.endRelativeDrag();
         callbacks.onMoonDragChange(false);
       }
       mode = 'none';

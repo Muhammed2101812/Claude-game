@@ -158,6 +158,7 @@ function bootstrap(): void {
     moonHitRadius: MOON_HIT_RADIUS,
     callbacks: {
       getMoonWorldPos: () => moonVisual.worldPos,
+      getMoonTargetDir: () => moonBody.target,
       onMoonTarget: (dir) => {
         setBodyTarget(moonBody, dir);
       },

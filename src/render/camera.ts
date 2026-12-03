@@ -35,7 +35,7 @@ export class OrbitCameraController {
   private velElevation = 0;
   private isResetting = false;
 
-  private readonly minElevation = -1.25;
+  private readonly minElevation = 0.2;
   private readonly maxElevation = 1.25;
 
   constructor(width: number, height: number, options: OrbitCameraOptions = {}) {
