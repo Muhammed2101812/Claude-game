@@ -1,15 +1,70 @@
 import * as THREE from 'three';
 
+export const GHOST_MAX_OPACITY = 0.35;
+export const GHOST_FADE_DURATION = 0.15;
+
 export interface MoonVisual {
   readonly group: THREE.Group;
   readonly moonMesh: THREE.Mesh;
+  readonly ghostMesh: THREE.Mesh;
   readonly orbitRadius: number;
   readonly moonRadius: number;
   readonly worldPos: THREE.Vector3;
   readonly renderDir: THREE.Vector3;
-  update(targetDirX: number, targetDirY: number, targetDirZ: number, dragging: boolean): void;
+  update(
+    targetDirX: number,
+    targetDirY: number,
+    targetDirZ: number,
+    dragging: boolean,
+    cameraPos: THREE.Vector3,
+    occluderRadius: number,
+    dt: number,
+  ): void;
   setColor(hex: string): void;
   dispose(): void;
+}
+
+/**
+ * Kameradan Ay'a giden doğru parçasının orijindeki gezegen küresini (yarıçap = occluderRadius)
+ * kesip kesmediğini CPU'da tek ışın-küre testiyle hesaplar. Tahsis yapmaz.
+ */
+export function isMoonOccluded(
+  cameraPos: { readonly x: number; readonly y: number; readonly z: number },
+  moonPos: { readonly x: number; readonly y: number; readonly z: number },
+  occluderRadius: number,
+): boolean {
+  const dx = moonPos.x - cameraPos.x;
+  const dy = moonPos.y - cameraPos.y;
+  const dz = moonPos.z - cameraPos.z;
+  const lenSq = dx * dx + dy * dy + dz * dz;
+  if (lenSq <= 1e-10) {
+    return false;
+  }
+
+  // En yakın nokta parametresi t ∈ [0, 1]
+  let t = -(cameraPos.x * dx + cameraPos.y * dy + cameraPos.z * dz) / lenSq;
+  if (t <= 0) {
+    t = 0;
+  } else if (t >= 1) {
+    t = 1;
+  }
+
+  const cx = cameraPos.x + t * dx;
+  const cy = cameraPos.y + t * dy;
+  const cz = cameraPos.z + t * dz;
+  const distSq = cx * cx + cy * cy + cz * cz;
+
+  return distSq < occluderRadius * occluderRadius;
+}
+
+/** Hayalet opaklık geçiş faktörünü [0, 1] aralığında ~0.15 sn'de yumuşakça ilerletir. */
+export function stepGhostFade(current: number, occluded: boolean, dt: number): number {
+  const safeDt = Math.max(0, dt);
+  const step = safeDt / GHOST_FADE_DURATION;
+  if (occluded) {
+    return Math.min(1, current + step);
+  }
+  return Math.max(0, current - step);
 }
 
 const MOON_VERT = /* glsl */ `
@@ -132,6 +187,21 @@ export function createMoonVisual(
   moonMesh.name = 'moon-body';
   group.add(moonMesh);
 
+  // Ay gezegenin arkasında örtülüyken aynı geometriyi kullanan soluk hayalet mesh
+  const ghostMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(moonColorHex),
+    transparent: true,
+    opacity: 0,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: true,
+  });
+  const ghostMesh = new THREE.Mesh(moonGeo, ghostMat);
+  ghostMesh.name = 'moon-ghost';
+  ghostMesh.renderOrder = 20;
+  ghostMesh.visible = false;
+  moonMesh.add(ghostMesh);
+
   // Ay etrafında yumuşak parıltı halesi
   const glowTex = createGlowTexture();
   const glowMat = new THREE.SpriteMaterial({
@@ -169,15 +239,25 @@ export function createMoonVisual(
   const worldPos = new THREE.Vector3(orbitRadius, 0, 0);
   const renderDir = new THREE.Vector3(1, 0, 0);
   let dragBlend = 0;
+  let ghostFade = 0;
 
   return {
     group,
     moonMesh,
+    ghostMesh,
     orbitRadius,
     moonRadius,
     worldPos,
     renderDir,
-    update(targetDirX: number, targetDirY: number, targetDirZ: number, dragging: boolean): void {
+    update(
+      targetDirX: number,
+      targetDirY: number,
+      targetDirZ: number,
+      dragging: boolean,
+      cameraPos: THREE.Vector3,
+      occluderRadius: number,
+      dt: number,
+    ): void {
       renderDir.set(targetDirX, targetDirY, targetDirZ).normalize();
       worldPos.copy(renderDir).multiplyScalar(orbitRadius);
 
@@ -188,15 +268,23 @@ export function createMoonVisual(
       moonUniforms.uDragBoost.value = dragBlend;
       glowSprite.scale.setScalar(moonRadius * (4.4 + dragBlend * 0.85));
       ringMat.opacity = 0.2 + dragBlend * 0.28;
+
+      const occluded = isMoonOccluded(cameraPos, worldPos, occluderRadius);
+      ghostFade = stepGhostFade(ghostFade, occluded, dt);
+      const smooth = ghostFade * ghostFade * (3 - 2 * ghostFade);
+      ghostMat.opacity = smooth * GHOST_MAX_OPACITY;
+      ghostMesh.visible = ghostFade > 0.001;
     },
     setColor(hex: string): void {
       moonUniforms.uMoonColor.value.set(hex);
+      ghostMat.color.set(hex);
       glowMat.color.set(hex);
       moonLight.color.set(hex);
     },
     dispose(): void {
       moonGeo.dispose();
       moonMat.dispose();
+      ghostMat.dispose();
       glowTex.dispose();
       glowMat.dispose();
       ringGeo.dispose();

@@ -257,6 +257,9 @@ function bootstrap(): void {
         moonBody.target.y,
         moonBody.target.z,
         input.isDraggingMoon,
+        orbitCamera.camera.position,
+        PLANET_RADIUS + tuning.tideScale * moonBody.amp,
+        frameDt,
       );
 
       const targetPreview = input.isDraggingMoon ? 1 : 0;
