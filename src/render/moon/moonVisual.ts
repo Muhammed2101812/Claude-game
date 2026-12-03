@@ -1,0 +1,206 @@
+import * as THREE from 'three';
+
+export interface MoonVisual {
+  readonly group: THREE.Group;
+  readonly moonMesh: THREE.Mesh;
+  readonly orbitRadius: number;
+  readonly moonRadius: number;
+  readonly worldPos: THREE.Vector3;
+  readonly renderDir: THREE.Vector3;
+  update(targetDirX: number, targetDirY: number, targetDirZ: number, dragging: boolean): void;
+  setColor(hex: string): void;
+  dispose(): void;
+}
+
+const MOON_VERT = /* glsl */ `
+precision highp float;
+varying vec3 vNormalDir;
+varying vec3 vWorldPos;
+varying vec3 vLocalPos;
+
+void main() {
+  vLocalPos = normalize(position);
+  vNormalDir = normalize(mat3(modelMatrix) * normal);
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const MOON_FRAG = /* glsl */ `
+precision highp float;
+uniform vec3 uMoonColor;
+uniform float uDragBoost;
+
+varying vec3 vNormalDir;
+varying vec3 vWorldPos;
+varying vec3 vLocalPos;
+
+float hash31(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+float noise3D(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+
+  float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+  float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+  float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+  float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+  float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+  float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+  float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+  float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+
+  float nx00 = mix(n000, n100, f.x);
+  float nx10 = mix(n010, n110, f.x);
+  float nx01 = mix(n001, n101, f.x);
+  float nx11 = mix(n011, n111, f.x);
+  float nxy0 = mix(nx00, nx10, f.y);
+  float nxy1 = mix(nx01, nx11, f.y);
+  return mix(nxy0, nxy1, f.z);
+}
+
+void main() {
+  vec3 p = normalize(vLocalPos);
+  vec3 N = normalize(vNormalDir);
+  vec3 V = normalize(cameraPosition - vWorldPos);
+
+  // Stilize yumuşak krater deseni
+  float maria = noise3D(p * 3.1);
+  float craters = noise3D(p * 8.5);
+  float surfaceShade = 0.86 + maria * 0.18 - smoothstep(0.62, 0.84, craters) * 0.16;
+
+  // Kenar parıltısı (bloom'u zarifçe besler)
+  float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.2);
+  float emissiveBoost = 1.08 + uDragBoost * 0.25 + rim * 0.42;
+
+  vec3 col = uMoonColor * surfaceShade * emissiveBoost;
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+function createGlowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    const half = size / 2;
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0.0, 'rgba(255, 244, 214, 0.75)');
+    grad.addColorStop(0.22, 'rgba(255, 244, 214, 0.30)');
+    grad.addColorStop(0.48, 'rgba(200, 220, 248, 0.09)');
+    grad.addColorStop(0.75, 'rgba(180, 205, 245, 0.02)');
+    grad.addColorStop(1.0, 'rgba(180, 205, 245, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createMoonVisual(
+  orbitRadius: number,
+  moonRadius: number,
+  moonColorHex = '#FFF4D6',
+): MoonVisual {
+  const group = new THREE.Group();
+  group.name = 'moon-system';
+
+  const moonUniforms = {
+    uMoonColor: { value: new THREE.Color(moonColorHex) },
+    uDragBoost: { value: 0 },
+  };
+
+  const moonGeo = new THREE.SphereGeometry(moonRadius, 32, 24);
+  const moonMat = new THREE.ShaderMaterial({
+    vertexShader: MOON_VERT,
+    fragmentShader: MOON_FRAG,
+    uniforms: moonUniforms,
+  });
+
+  const moonMesh = new THREE.Mesh(moonGeo, moonMat);
+  moonMesh.name = 'moon-body';
+  group.add(moonMesh);
+
+  // Ay etrafında yumuşak parıltı halesi
+  const glowTex = createGlowTexture();
+  const glowMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: new THREE.Color(moonColorHex),
+    transparent: true,
+    opacity: 0.78,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const glowSprite = new THREE.Sprite(glowMat);
+  glowSprite.scale.setScalar(moonRadius * 4.4);
+  moonMesh.add(glowSprite);
+
+  // İnce ekvator yörünge halkası (Ay'ın sürüklenebilir yolunu sezdirir)
+  const ringGeo = new THREE.TorusGeometry(orbitRadius, 0.038, 8, 128);
+  ringGeo.rotateX(Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(0xc8dcf0),
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+  const orbitRing = new THREE.Mesh(ringGeo, ringMat);
+  orbitRing.name = 'moon-orbit-ring';
+  group.add(orbitRing);
+
+  // Ay'dan gezegene gelen yönlü ışık + gece dolgu ışığı
+  const moonLight = new THREE.DirectionalLight(new THREE.Color(moonColorHex), 1.65);
+  group.add(moonLight);
+
+  const hemiLight = new THREE.HemisphereLight(0x4f669e, 0x10182e, 0.75);
+  group.add(hemiLight);
+
+  const worldPos = new THREE.Vector3(orbitRadius, 0, 0);
+  const renderDir = new THREE.Vector3(1, 0, 0);
+  let dragBlend = 0;
+
+  return {
+    group,
+    moonMesh,
+    orbitRadius,
+    moonRadius,
+    worldPos,
+    renderDir,
+    update(targetDirX: number, targetDirY: number, targetDirZ: number, dragging: boolean): void {
+      renderDir.set(targetDirX, targetDirY, targetDirZ).normalize();
+      worldPos.copy(renderDir).multiplyScalar(orbitRadius);
+
+      moonMesh.position.copy(worldPos);
+      moonLight.position.copy(worldPos);
+
+      dragBlend += ((dragging ? 1 : 0) - dragBlend) * 0.2;
+      moonUniforms.uDragBoost.value = dragBlend;
+      glowSprite.scale.setScalar(moonRadius * (4.4 + dragBlend * 0.85));
+      ringMat.opacity = 0.2 + dragBlend * 0.28;
+    },
+    setColor(hex: string): void {
+      moonUniforms.uMoonColor.value.set(hex);
+      glowMat.color.set(hex);
+      moonLight.color.set(hex);
+    },
+    dispose(): void {
+      moonGeo.dispose();
+      moonMat.dispose();
+      glowTex.dispose();
+      glowMat.dispose();
+      ringGeo.dispose();
+      ringMat.dispose();
+    },
+  };
+}

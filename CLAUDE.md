@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-"Gelgit" (working title) is a mobile-first browser puzzle game: the player drags the **Moon** around a tiny ocean planet to control tides (float ships to harbors, expose sand paths for villagers, avoid flooding villages). **Phase 0** (`docs/04-yol-haritasi.md`) tooling, folder structure, CI, and an empty 60 fps WebGL2 Three.js scene are in place.
+"Gelgit" (working title) is a mobile-first browser puzzle game: the player drags the **Moon** around a tiny ocean planet to control tides (float ships to harbors, expose sand paths for villagers, avoid flooding villages). **Phase 1 ("İlk Büyü" prototype)** is implemented and awaiting mobile playtest / Go-NoGo validation before Phase 2.
 
 The design docs are the source of truth and are written in **Turkish** (English technical terms kept). Write player-facing text and docs in Turkish too.
 

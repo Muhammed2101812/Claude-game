@@ -36,15 +36,15 @@ Faz 6  Yayın ve dağıtım     ▓▓
 **Amaç:** Oyunun en kritik sorusunu cevaplamak: **Ay'ı sürükleyip okyanusun kabardığını görmek keyifli mi?**
 
 **Görevler**
-- [ ] `sim/tide.ts` + `sim/bodies.ts` (P2 gelgit, kritik sönümlü yay) ve testleri
-- [ ] Okyanus icosphere'i + vertex shader'da gelgit yer değiştirmesi
-- [ ] Okyanus fragment shader'ı: derinlik rengi, fresnel, Ay parıltı yolu
-- [ ] Prosedürel tek ada (noise + bir damga), derinlik texture'ı ve kıyı köpüğü
-- [ ] Ay mesh'i + glow, ekvator yörüngesinde sürükleme
-- [ ] Yörünge kamera (atalet + pinch zoom)
-- [ ] Yıldızlı gökyüzü shader'ı
-- [ ] Bloom (yarım çözünürlük)
-- [ ] lil-gui ile canlı parametre ayarı (genlik, tepki hızı, renkler)
+- [x] `sim/tide.ts` + `sim/bodies.ts` (P2 gelgit, kritik sönümlü yay) ve testleri
+- [x] Okyanus icosphere'i + vertex shader'da gelgit yer değiştirmesi
+- [x] Okyanus fragment shader'ı: derinlik rengi, fresnel, Ay parıltı yolu
+- [x] Prosedürel tek ada (noise + bir damga), derinlik texture'ı ve kıyı köpüğü
+- [x] Ay mesh'i + glow, ekvator yörüngesinde sürükleme
+- [x] Yörünge kamera (atalet + pinch zoom)
+- [x] Yıldızlı gökyüzü shader'ı
+- [x] Bloom (yarım çözünürlük)
+- [x] lil-gui ile canlı parametre ayarı (genlik, tepki hızı, renkler)
 
 **Kabul kriterleri**
 - Orta segment bir telefonda 60 fps (en az 1 iOS + 1 Android'de test edildi).

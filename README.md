@@ -4,7 +4,7 @@ Tarayıcıda, mobil öncelikli oynanan bir **gelgit bulmaca oyunu**. Oyuncu bir 
 
 - **Platform:** Mobil tarayıcı (dikey ekran), masaüstünde de oynanabilir
 - **Teknoloji:** Three.js + TypeScript + Vite
-- **Durum:** Faz 0 – Kurulum (boş 60 fps Three.js sahnesi ve altyapı hazır)
+- **Durum:** Faz 1 – "İlk Büyü" Prototipi (etkileşimli gelgit, ada, Ay sürükleme, yörünge kamera, yıldızlı gökyüzü, bloom ve canlı ayarlar)
 
 ## Geliştirme
 

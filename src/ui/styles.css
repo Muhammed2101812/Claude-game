@@ -56,7 +56,7 @@ body {
   flex-direction: column;
   justify-content: space-between;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 
 .fps-badge {
@@ -70,6 +70,23 @@ body {
   letter-spacing: 0.04em;
   color: var(--text-light);
   opacity: 0.85;
+}
+
+.hint-pill {
+  align-self: center;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  color: var(--text-light);
+  opacity: 0.88;
+  transition: opacity 0.6s ease;
+}
+
+.hint-pill.is-hidden {
+  opacity: 0;
 }
 
 .status-banner {
@@ -89,4 +106,19 @@ body {
 
 .status-banner[hidden] {
   display: none;
+}
+
+/* lil-gui konumunu mobil güvenli alana hizala */
+.lil-gui.root {
+  top: max(10px, env(safe-area-inset-top)) !important;
+  right: max(10px, env(safe-area-inset-right)) !important;
+  --background-color: rgba(11, 16, 38, 0.84);
+  --title-background-color: rgba(24, 34, 68, 0.92);
+  --widget-color: rgba(63, 193, 201, 0.22);
+  --focus-color: rgba(63, 193, 201, 0.42);
+  --number-color: #5cffe1;
+  --text-color: #e8f1f2;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(232, 241, 242, 0.16);
 }
