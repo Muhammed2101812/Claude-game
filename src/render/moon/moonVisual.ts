@@ -232,11 +232,14 @@ export function createMoonVisual(
   orbitRing.name = 'moon-orbit-ring';
   group.add(orbitRing);
 
-  // Ay'dan gezegene gelen yönlü ışık + gece dolgu ışığı
-  const moonLight = new THREE.DirectionalLight(new THREE.Color(moonColorHex), 1.65);
+  // Ay'dan gezegene gelen yönlü ışık + okyanusla tutarlı soğuk gece taban ışığı
+  const moonLight = new THREE.DirectionalLight(new THREE.Color(moonColorHex), 1.75);
   group.add(moonLight);
 
-  const hemiLight = new THREE.HemisphereLight(0x4f669e, 0x10182e, 0.75);
+  const ambientLight = new THREE.AmbientLight(0x9eb8de, 2.1);
+  group.add(ambientLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xb5cbf0, 0x637da8, 1.55);
   group.add(hemiLight);
 
   const worldPos = new THREE.Vector3(orbitRadius, 0, 0);
