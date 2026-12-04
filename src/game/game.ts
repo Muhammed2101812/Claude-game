@@ -12,7 +12,10 @@ import { GameRenderer } from '../render/renderer';
 import { createSkyDome } from '../render/sky/skyDome';
 import { DEFAULT_SHIP_TUNING, type ShipTuning } from '../sim/ship';
 import { latLonToDir, type Vec3 } from '../sim/vec3';
-import { chooseLevel } from './levelSelect';
+import { createHud } from '../ui/hud';
+import { chooseLevel, nextLevelOf } from './levelSelect';
+import { createProgress } from './progress';
+import { buildStarSlots } from './starSlots';
 import { createLevelSession, type LevelSession } from './session';
 
 const PLANET_RADIUS = 10;
@@ -31,6 +34,14 @@ export interface GameHooks {
   setMoonLon(lonDeg: number): void;
   levelId(): string;
   worldStatus(): string;
+  /** Sim zamanı (sn): tick × dt. */
+  simTime(): number;
+  /** Ay hedefinin ekvator boylamı (derece). */
+  moonLon(): number;
+  /** Ekvator yörüngesinde `lonDeg` boylamındaki noktanın ekran konumu (CSS px). */
+  orbitScreenPos(lonDeg: number): { x: number; y: number };
+  /** Gemilerin durumu (teşhis). */
+  ships(): { state: string; lat: number; lon: number }[];
 }
 
 declare global {
@@ -57,11 +68,6 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
   statusBanner.hidden = true;
   uiRoot.appendChild(statusBanner);
 
-  const hintPill = document.createElement('div');
-  hintPill.className = 'hint-pill is-hidden';
-  hintPill.textContent = "Ay'ı sürükle";
-  uiRoot.appendChild(hintPill);
-
   const showStatus = (message: string): void => {
     statusBanner.textContent = message;
     statusBanner.hidden = false;
@@ -81,7 +87,6 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       console.warn(choice.warning);
     }
   } catch (error) {
-    hintPill.classList.add('is-hidden');
     showStatus(
       `Bölüm verisi yüklenemedi: ${error instanceof Error ? error.message : 'bilinmeyen hata'}`,
     );
@@ -130,7 +135,6 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
     if (fpsBadge) {
       fpsBadge.hidden = true;
     }
-    hintPill.classList.add('is-hidden');
     showStatus('Bu tarayıcıda WebGL2 başlatılamadı.');
     return;
   }
@@ -159,6 +163,15 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
   post.setBloomIntensity(tuning.bloomIntensity);
   post.resize(window.innerWidth, window.innerHeight);
 
+  // --- HUD ve ilerleme ---
+  const progress = createProgress();
+  const hud = createHud(uiRoot, {
+    onRestart: () => restartLevel(),
+    onAgain: () => restartLevel(),
+    onNext: () => loadLevel(nextLevelOf(levels, session.level)),
+  });
+  hud.setDebugOffset(isDebug);
+
   // --- Oturum yönetimi ---
   let session!: LevelSession;
   let elapsedSec = 0;
@@ -186,9 +199,29 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       iconParent: uiRoot,
     });
 
-  const applyHint = (): void => {
-    const show = session.level.tutorial === 'drag-moon' && !hasDraggedMoon;
-    hintPill.classList.toggle('is-hidden', !show);
+  const showsHint = (): boolean => session.level.tutorial === 'drag-moon' && !hasDraggedMoon;
+
+  /** HUD'u bölümün başlangıç durumuna getirir (kart kapalı, sayaç sıfır, ipucu). */
+  const resetHud = (): void => {
+    hud.hideWin();
+    input.setMoonDragEnabled(true);
+    hud.setLevel(`${session.level.id} · ${session.level.name}`, showsHint());
+    updateGoalCounter();
+  };
+
+  const goalTarget = (): number => {
+    for (const g of session.world.goals.primary) {
+      if (g.supported && g.goal.type === 'shipsDocked') return g.goal.count;
+    }
+    return 0;
+  };
+
+  const updateGoalCounter = (): void => {
+    let docked = 0;
+    for (const ship of session.world.ships) {
+      if (ship.state === 'docked') docked += 1;
+    }
+    hud.setGoal(docked, goalTarget());
   };
 
   const loadLevel = (level: Level): void => {
@@ -198,16 +231,27 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
     pendingMoonTarget = null;
     elapsedSec = 0;
     orbitCamera.reset();
-    applyHint();
+    resetHud();
   };
 
   const restartLevel = (): void => {
     session.restart();
     pendingMoonTarget = null;
-    applyHint();
+    resetHud();
   };
 
-  loadLevel(firstLevel);
+  const onWon = (): void => {
+    const world = session.world;
+    const slots = buildStarSlots(world.goals);
+    const earned = world.stars ?? 0;
+    progress.submit(session.level.id, earned);
+    input.setMoonDragEnabled(false);
+    hud.showWin({
+      levelLabel: `${session.level.id} · ${session.level.name}`,
+      slots,
+      earnedCount: earned,
+    });
+  };
 
   // Girdi: Pointer Events (Ay sürükleme + yörünge kamera + pinch zoom)
   const input = createInputController({
@@ -219,12 +263,13 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       getMoonWorldPos: () => moonVisual.worldPos,
       getMoonTargetDir: () => session.world.bodies[0]!.target,
       onMoonTarget: (dir) => {
-        pendingMoonTarget = dir;
+        // Kazanma kartı açıkken Ay sürüklemesi kapalıdır
+        if (!hud.isWinVisible) pendingMoonTarget = dir;
       },
       onMoonDragChange: (dragging) => {
         if (dragging && !hasDraggedMoon) {
           hasDraggedMoon = true;
-          applyHint();
+          hud.setHint(false);
         }
       },
       onCameraOrbit: (dx, dy, minDim) => {
@@ -238,6 +283,8 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       },
     },
   });
+
+  loadLevel(firstLevel);
 
   // Canlı parametre ayarı (lil-gui) yalnızca ?debug parametresiyle ve dinamik import ile yüklenir
   if (isDebug) {
@@ -307,6 +354,8 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       const target = pendingMoonTarget;
       pendingMoonTarget = null;
       session.tick(dt, target);
+      updateGoalCounter();
+      if (session.world.status === 'won' && !hud.isWinVisible) onWon();
     },
     onRender: (alpha: number, frameDt: number): void => {
       orbitCamera.update(frameDt, input.isDraggingCamera);
@@ -379,6 +428,27 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       },
       levelId: () => session.level.id,
       worldStatus: () => session.world.status,
+      simTime: () => session.world.tick / 60,
+      moonLon: () => {
+        const t = session.world.bodies[0]!.target;
+        return (Math.atan2(t.z, t.x) * 180) / Math.PI;
+      },
+      orbitScreenPos: (lonDeg) => {
+        const p = latLonToDir(0, lonDeg);
+        const v = new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(MOON_ORBIT_RADIUS);
+        orbitCamera.camera.updateMatrixWorld();
+        v.project(orbitCamera.camera);
+        return {
+          x: ((v.x + 1) / 2) * window.innerWidth,
+          y: ((1 - v.y) / 2) * window.innerHeight,
+        };
+      },
+      ships: () =>
+        session.world.ships.map((sh) => ({
+          state: sh.state,
+          lat: (Math.asin(sh.pos.y) * 180) / Math.PI,
+          lon: (Math.atan2(sh.pos.z, sh.pos.x) * 180) / Math.PI,
+        })),
     };
   }
 

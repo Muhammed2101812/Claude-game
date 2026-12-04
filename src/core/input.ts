@@ -29,6 +29,8 @@ export interface InputOptions {
 }
 
 export interface InputController {
+  /** Ay sürüklemesini aç/kapat (ör. kazanma kartı açıkken kapalı); kamera hareketi etkilenmez. */
+  setMoonDragEnabled(enabled: boolean): void;
   readonly mode: DragMode;
   readonly isDraggingCamera: boolean;
   readonly isDraggingMoon: boolean;
@@ -55,6 +57,7 @@ export function createInputController(options: InputOptions): InputController {
   let activeMoonPointerId: number | null = null;
   let activeCameraPointerId: number | null = null;
   let lastPinchDist = 0;
+  let moonDragEnabled = true;
 
   let lastTapTime = 0;
   let lastTapX = 0;
@@ -114,7 +117,7 @@ export function createInputController(options: InputOptions): InputController {
 
     if (pointers.size === 1) {
       const rect = canvas.getBoundingClientRect();
-      if (hitTestMoon(e.clientX, e.clientY, rect)) {
+      if (moonDragEnabled && hitTestMoon(e.clientX, e.clientY, rect)) {
         mode = 'moon';
         activeMoonPointerId = e.pointerId;
         callbacks.onMoonDragChange(true);
@@ -230,6 +233,9 @@ export function createInputController(options: InputOptions): InputController {
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
   return {
+    setMoonDragEnabled(enabled: boolean): void {
+      moonDragEnabled = enabled;
+    },
     get mode(): DragMode {
       return mode;
     },
