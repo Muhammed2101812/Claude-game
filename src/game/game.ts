@@ -90,7 +90,28 @@ declare global {
   }
 }
 
-export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void {
+/**
+ * Oyunun dışarıya açtığı küçük "ev sahibi" arayüzü. Bölüm editörü (yalnızca dev) bunu kullanır;
+ * oyun kodu editörü hiç bilmez ve editör prod pakete girmez.
+ */
+export interface GameHost {
+  readonly canvas: HTMLCanvasElement;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly planetRadius: number;
+  tideScale(): number;
+  /** Verilen bölüm nesnesinden oturumu baştan kurar (HUD ve sim sıfırlanır). */
+  loadLevel(level: Level, options?: { paused?: boolean; keepCamera?: boolean }): void;
+  /** Sim'i durdurur/sürdürür (render sürer); editörde bölüm donuk görünür. */
+  setPaused(paused: boolean): void;
+  /** Etkin oturumdaki arazi yüksekliği (gelgit genliği birimi). */
+  terrainHeight(dir: Vec3): number;
+  /** Her render karesinden sonra çağrılır; döndürülen fonksiyon aboneliği bırakır. */
+  onFrame(listener: () => void): () => void;
+  /** Bu bölümde HUD'u (hedef/başlık/yeniden başlat) göster/gizle. */
+  setHudVisible(visible: boolean): void;
+}
+
+export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameHost | null {
   const params = new URLSearchParams(window.location.search);
   const isDebug = params.has('debug');
   const wantsHooks = params.has('hooks');
@@ -131,7 +152,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
     showStatus(
       `Bölüm verisi yüklenemedi: ${error instanceof Error ? error.message : 'bilinmeyen hata'}`,
     );
-    return;
+    return null;
   }
 
   const tuning: PrototypeTuningState = {
@@ -180,7 +201,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       fpsBadge.hidden = true;
     }
     showStatus('Bu tarayıcıda WebGL2 başlatılamadı.');
-    return;
+    return null;
   }
 
   const scene = new THREE.Scene();
@@ -294,14 +315,17 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
     hud.setGoals(goalCounters);
   };
 
-  const loadLevel = (level: Level): void => {
+  let paused = false;
+  const frameListeners = new Set<() => void>();
+
+  const loadLevel = (level: Level, keepCamera = false): void => {
     session?.dispose();
     session = buildSession(level);
     scene.add(session.group);
     session.setDepthRingsVisible(showDepthRings);
     pendingMoonTarget = null;
     elapsedSec = 0;
-    orbitCamera.reset();
+    if (!keepCamera) orbitCamera.reset();
     resetHud();
   };
 
@@ -446,6 +470,11 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
 
   const loopCallbacks = {
     onTick: (dt: number): void => {
+      if (paused) {
+        pendingMoonTarget = null;
+        pendingCollect.length = 0;
+        return;
+      }
       elapsedSec += dt;
       const target = pendingMoonTarget;
       pendingMoonTarget = null;
@@ -499,6 +528,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
         camera: orbitCamera.camera,
       });
       post.render();
+      for (const listener of frameListeners) listener();
     },
     ...(fpsBadge
       ? {
@@ -621,4 +651,26 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
   }
 
   loop.start();
+
+  return {
+    canvas,
+    camera: orbitCamera.camera,
+    planetRadius: PLANET_RADIUS,
+    tideScale: () => tuning.tideScale,
+    loadLevel: (level, options) => {
+      paused = options?.paused ?? false;
+      loadLevel(level, options?.keepCamera ?? false);
+    },
+    setPaused: (value) => {
+      paused = value;
+    },
+    terrainHeight: (dir) => session.world.terrain(dir),
+    onFrame: (listener) => {
+      frameListeners.add(listener);
+      return () => frameListeners.delete(listener);
+    },
+    setHudVisible: (visible) => {
+      hud.setVisible(visible);
+    },
+  };
 }

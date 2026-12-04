@@ -42,6 +42,8 @@ export interface Hud {
   readonly isLoseVisible: boolean;
   /** lil-gui paneli HUD'un üstüne binmesin diye üst kenar boşluğunu artırır. */
   setDebugOffset(on: boolean): void;
+  /** Üst çubuğu (hedefler, başlık, yeniden başlat) göster/gizle; kartlar etkilenmez. */
+  setVisible(visible: boolean): void;
   dispose(): void;
 }
 
@@ -205,6 +207,9 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
     },
     setDebugOffset(on: boolean): void {
       top.classList.toggle('has-debug', on);
+    },
+    setVisible(visible: boolean): void {
+      top.hidden = !visible;
     },
     dispose(): void {
       top.remove();
