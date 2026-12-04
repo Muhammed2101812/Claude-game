@@ -29,8 +29,12 @@ export function pickPearl(
   for (let i = 0; i < world.collectibles.length; i += 1) {
     const c = world.collectibles[i]!;
     if (c.collected || !isExposed(c, world.bodies)) continue;
-    scratch.set(c.pos.x, c.pos.y, c.pos.z).multiplyScalar(planetRadius + c.seabed * tideScale);
-    if (isMoonOccluded(camera.position, scratch, planetRadius * 0.99)) continue;
+    const radius = planetRadius + c.seabed * tideScale;
+    scratch.set(c.pos.x, c.pos.y, c.pos.z).multiplyScalar(radius);
+    // Gezegenin arkasında mı? Deniz tabanının altındaki (negatif yükseklikli) inciler gezegen
+    // küresinin içinde kaldığından engel yarıçapı noktanın kendi yarıçapını aşmamalıdır.
+    const occluder = Math.min(planetRadius * 0.99, radius * 0.98);
+    if (isMoonOccluded(camera.position, scratch, occluder)) continue;
     scratch.project(camera);
     if (scratch.z > 1 || scratch.z < -1) continue;
     const sx = ((scratch.x + 1) / 2) * viewportWidth;

@@ -9,11 +9,15 @@
  *   - geçersiz ?level= 1-1 açıyor ve konsola uyarı düşüyor
  *   - localStorage erişimi hata verirken oyun çalışıyor
  *   - 20 yeniden başlatma ve 20 bölüm yüklemesi sonrası renderer.info.memory büyümüyor
- *   - draw call sayısı bütçede
+ *   - draw call sayısı bütçede, yüksek kalitede üçgen sayısı < 200k
+ *   - dev-koy köylü bölümü: köylüler yürüyüp varıyor (HUD sayacı), inciye gerçek dokunuşla toplanıyor,
+ *     köy sular altında kalınca kayıp kartı açılıyor, "Tekrar dene" anında sıfırlıyor, Ay sürüklemesi
+ *     kart açıkken kapalı, tekrarlı kayıp/yeniden deneme sonrası bellek büyümüyor
+ *   - editör kodu prod `dist/` içinde yok
  *   - konsolda hata / yakalanmamış istisna yok
  * Ekran görüntüleri `screenshots/` klasörüne yazılır (gitignore'da).
  */
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -22,10 +26,29 @@ import { preview } from 'vite';
 const ROOT = resolve(import.meta.dirname, '..');
 const SHOTS = resolve(ROOT, 'screenshots');
 const VIEWPORT = { width: 390, height: 844 };
-/** Prototip taban çizgisi 6 draw call + F2.2 bütçesi (≤ 4) */
-const MAX_DRAW_CALLS = 10;
+/**
+ * Draw call bütçesi (sahne geçişi): prototip 6 + F2.2 gemi/liman 4 + F3.2 liman ışık sütunu 1 +
+ * dekor 2 (ağaç, kaya; adası olan bölümlerde) = en çok 13. Köy görselleri (köylü, lamba, yol, ev,
+ * sel halkası, inci, inci parıltısı) en çok +7 ekler.
+ */
+const MAX_DRAW_CALLS = 14;
+const MAX_DRAW_CALLS_VILLAGE = 22;
+const MAX_TRIANGLES = 200_000;
 
 /** tests/levels.test.ts ile aynı çözüm anahtar kareleri: [tick, hedef boylam°]. */
+/** Editör kodu prod paketine girmemeli (kaynak ve sourcemap dahil); ayırt edici dizgeler. */
+const EDITOR_MARKERS = ['Bölüm Editörü', 'ed-toolbar', 'draftToJson', 'Köylü grubu ekle'];
+
+function distFiles(dir) {
+  const out = [];
+  for (const name of readdirSync(dir, { withFileTypes: true })) {
+    const full = resolve(dir, name.name);
+    if (name.isDirectory()) out.push(...distFiles(full));
+    else out.push(full);
+  }
+  return out;
+}
+
 const SOLUTIONS = {
   '1-1': [
     [0, 10],
@@ -282,7 +305,104 @@ async function main() {
     );
     await blocked.context.close();
 
-    // 5. Bellek: 20 yeniden başlatma + 20 bölüm yüklemesi
+    // 5. Köylü bölümü (dev-koy): yürüme, inci dokunuşu, kayıp akışı
+    log('dev-koy: köylüler, inci dokunuşu, kayıp akışı');
+    const koy = await openPage(browser, baseUrl, 'level=dev-koy');
+    {
+      const p = koy.page;
+      check((await hook(p, 'levelId')) === 'dev-koy', 'dev-koy açılmadı');
+      const pills = await p.locator('.hud-goal-text').allTextContents();
+      check(
+        pills.length === 2 && pills[0] === '0/1' && pills[1] === '0/3',
+        `dev-koy hedef göstergeleri 0/1 ve 0/3 olmalı: ${pills.join(',')}`,
+      );
+      const calls = await hook(p, 'sceneDrawCalls');
+      log(`  draw call (sahne geçişi): ${calls}`);
+      check(
+        calls <= MAX_DRAW_CALLS_VILLAGE,
+        `dev-koy: draw call ${calls} > ${MAX_DRAW_CALLS_VILLAGE}`,
+      );
+      // Köylüler Ay uzaktayken (başlangıç boylamı 140) yürüyüp varır
+      await hook(p, 'advance', 120);
+      await shot(p, 'dev-koy-walking');
+      await hook(p, 'advance', 600);
+      const arrived = await p.locator('.hud-goal-text').nth(1).textContent();
+      check(arrived === '3/3', `dev-koy: üç köylü varmalı, sayaç: ${arrived}`);
+      // İnciye gerçek dokunuşla topla (açıkta: Ay uzakta)
+      await p.waitForTimeout(400);
+      const info = await hook(p, 'screenInfo');
+      const pearl = info.pearls[0];
+      check(pearl && !pearl.hidden, 'dev-koy: inci ekranda görünmeli');
+      await p.mouse.click(pearl.x, pearl.y);
+      await p.waitForTimeout(800);
+      const collected = await hook(p, 'collected');
+      check(collected.includes('pearl'), 'inciye dokunmak onu toplamadı');
+      await shot(p, 'dev-koy-pearl');
+    }
+    check(koy.errors.length === 0, `dev-koy: konsol hatası: ${koy.errors.join(' | ')}`);
+    await koy.context.close();
+
+    // Kayıp: köyün üstüne Ay çekilir, sel dolar, kart açılır, "Tekrar dene" sıfırlar
+    const lose = await openPage(browser, baseUrl, 'level=dev-koy');
+    {
+      const p = lose.page;
+      await hook(p, 'setMoonLon', 72);
+      for (let i = 0; i < 200 && (await hook(p, 'worldStatus')) !== 'lost'; i += 1) {
+        await hook(p, 'advance', 10);
+      }
+      check((await hook(p, 'worldStatus')) === 'lost', 'dev-koy: köy sular altında kalmadı');
+      await hook(p, 'advance', 70);
+      await p.waitForSelector('.lose-card:not([hidden])', { timeout: 10000 });
+      await p.waitForTimeout(500);
+      await shot(p, 'dev-koy-lost');
+      const before = await hook(p, 'moonLon');
+      const mp = await hook(p, 'orbitScreenPos', before);
+      const away = await hook(p, 'orbitScreenPos', before + 40);
+      await p.mouse.move(mp.x, mp.y);
+      await p.mouse.down();
+      await p.mouse.move(away.x, away.y, { steps: 6 });
+      await p.mouse.up();
+      await p.waitForTimeout(300);
+      check(
+        Math.abs((await hook(p, 'moonLon')) - before) < 0.5,
+        'kayıp kartı açıkken Ay sürüklendi',
+      );
+      const box = await p.locator('.lose-retry').boundingBox();
+      check(box && box.height >= 44 && box.width >= 44, '"Tekrar dene" düğmesi en az 44 px olmalı');
+      await p.click('.lose-retry');
+      await p.waitForTimeout(100);
+      check((await hook(p, 'worldStatus')) === 'playing', '"Tekrar dene" bölümü sıfırlamadı');
+      check(
+        (await p.locator('.lose-card:not([hidden])').count()) === 0,
+        '"Tekrar dene" kartı kapatmalı',
+      );
+      check(
+        (await p.textContent('.hud-goal-text')) === '0/1',
+        '"Tekrar dene" sonrası sayaç sıfırlanmalı',
+      );
+    }
+    check(lose.errors.length === 0, `Kayıp akışı: konsol hatası: ${lose.errors.join(' | ')}`);
+    await lose.context.close();
+
+    // 6. Üçgen bütçesi (yüksek kalite) ve editörün prod paketinde olmaması
+    log('Üçgen bütçesi ve editör dışlama');
+    const tri = await openPage(browser, baseUrl, 'level=dev-koy');
+    {
+      await hook(tri.page, 'setQualityTier', 'high');
+      await tri.page.waitForTimeout(500);
+      const stats = await hook(tri.page, 'sceneStats');
+      log(`  yüksek kalite: ${stats.calls} draw call, ${stats.triangles} üçgen`);
+      check(stats.triangles < MAX_TRIANGLES, `üçgen sayısı ${stats.triangles} ≥ ${MAX_TRIANGLES}`);
+    }
+    await tri.context.close();
+    for (const file of distFiles(resolve(ROOT, 'dist'))) {
+      const text = readFileSync(file, 'utf8');
+      for (const marker of EDITOR_MARKERS) {
+        check(!text.includes(marker), `editör dizgesi prod pakette: "${marker}" (${file})`);
+      }
+    }
+
+    // 7. Bellek: 20 yeniden başlatma + 20 bölüm yüklemesi (kayıp/yeniden deneme dahil)
     log('Bellek (renderer.info.memory)');
     const mem = await openPage(browser, baseUrl, 'level=1-1');
     {
@@ -321,6 +441,64 @@ async function main() {
     }
     check(mem.errors.length === 0, `Bellek testi: konsol hatası: ${mem.errors.join(' | ')}`);
     await mem.context.close();
+
+    // Köylü bölümünde de aynı ölçüm: 20 yeniden başlatma, 20 kayıp → "Tekrar dene", bölüm yüklemeleri
+    log('Bellek: dev-koy (kayıp / tekrar dene döngüleri)');
+    const memKoy = await openPage(browser, baseUrl, 'level=dev-koy');
+    {
+      const p = memKoy.page;
+      const info = () => hook(p, 'info');
+      await hook(p, 'sceneDrawCalls');
+      const base = await info();
+      for (let i = 0; i < 20; i += 1) {
+        await hook(p, 'restart');
+        await p.waitForTimeout(30);
+      }
+      const afterRestart = await info();
+      for (let i = 0; i < 20; i += 1) {
+        await hook(p, 'setMoonLon', 72);
+        for (let k = 0; k < 200 && (await hook(p, 'worldStatus')) !== 'lost'; k += 1) {
+          await hook(p, 'advance', 10);
+        }
+        await hook(p, 'advance', 60);
+        await p.waitForSelector('.lose-card:not([hidden])', { timeout: 10000 });
+        await p.click('.lose-retry');
+        await p.waitForTimeout(30);
+      }
+      const afterLose = await info();
+      for (let i = 0; i < 12; i += 1) {
+        await hook(p, 'loadLevel', ['dev-koy', '1-1', '1-3'][i % 3]);
+        await p.waitForTimeout(60);
+      }
+      await hook(p, 'loadLevel', 'dev-koy');
+      await p.waitForTimeout(200);
+      const afterLoads = await info();
+      log(`  başlangıç:           geometries=${base.geometries} textures=${base.textures}`);
+      log(
+        `  20 yeniden başlatma: geometries=${afterRestart.geometries} textures=${afterRestart.textures}`,
+      );
+      log(
+        `  20 kayıp+tekrar:     geometries=${afterLose.geometries} textures=${afterLose.textures}`,
+      );
+      log(
+        `  12 bölüm yükleme:    geometries=${afterLoads.geometries} textures=${afterLoads.textures}`,
+      );
+      for (const [name, v] of [
+        ['yeniden başlatma', afterRestart],
+        ['kayıp ve tekrar dene', afterLose],
+        ['bölüm yükleme', afterLoads],
+      ]) {
+        check(
+          v.geometries === base.geometries && v.textures === base.textures,
+          `dev-koy: ${name} sonrası bellek sayıları değişti`,
+        );
+      }
+    }
+    check(
+      memKoy.errors.length === 0,
+      `dev-koy bellek: konsol hatası: ${memKoy.errors.join(' | ')}`,
+    );
+    await memKoy.context.close();
   } finally {
     await browser.close();
     await server.close();

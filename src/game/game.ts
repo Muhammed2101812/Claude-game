@@ -55,6 +55,8 @@ export interface GameHooks {
   orbitScreenPos(lonDeg: number): { x: number; y: number };
   /** Gemilerin durumu (teşhis). */
   ships(): { state: string; lat: number; lon: number }[];
+  /** Toplanmış toplanabilir kimlikleri (teşhis). */
+  collected(): string[];
   /** Sahne geçişinin draw call ve üçgen sayısı. */
   sceneStats(): { calls: number; triangles: number };
   /** `n` sim tick'ini render beklemeden hemen çalıştırır (hızlı ileri sarma). */
@@ -586,6 +588,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
           y: ((1 - v.y) / 2) * window.innerHeight,
         };
       },
+      collected: () => session.world.collectibles.filter((c) => c.collected).map((c) => c.id),
       sceneStats: () => {
         renderer.info.autoReset = false;
         renderer.info.reset();

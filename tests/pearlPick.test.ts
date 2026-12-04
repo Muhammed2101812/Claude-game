@@ -8,11 +8,11 @@ const R = 10;
 const W = 390;
 const H = 844;
 
-function setup(moonStart: number) {
+function setup(moonStart: number, height = 0.5) {
   const level = makeLevel({
     ships: [],
     harbors: [],
-    terrain: [{ type: 'island', at: [0, 0], radius: 6, height: 0.5, softness: 0.5 }],
+    terrain: [{ type: 'island', at: [0, 0], radius: 6, height, softness: 0.5 }],
     bodies: [{ kind: 'moon', amp: 1, orbit: 'equatorial', start: moonStart, response: 2.8 }],
     collectibles: [{ type: 'pearl', at: [0, 0] }],
     goals: { primary: [{ type: 'collect', id: 'pearl' }] },
@@ -38,6 +38,14 @@ describe('pickPearl', () => {
     const s = screenOfPearl(camera, c.seabed);
     expect(pickPearl(world, camera, s.x, s.y, W, H, R, 0.85)).toBe('pearl');
     expect(pickPearl(world, camera, s.x + 15, s.y - 15, W, H, R, 0.85)).toBe('pearl');
+  });
+
+  it('deniz seviyesinin altındaki (negatif yükseklikli) açıkta inci de seçilir', () => {
+    const { world, camera } = setup(90, -0.2);
+    const c = world.collectibles[0]!;
+    expect(c.seabed).toBeLessThan(0);
+    const s = screenOfPearl(camera, c.seabed);
+    expect(pickPearl(world, camera, s.x, s.y, W, H, R, 0.85)).toBe('pearl');
   });
 
   it('hedefin dışına (22 px üstü) dokunmak yok sayılır', () => {
