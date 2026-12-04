@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { QualityPreset } from '../core/quality';
 import type { Level } from '../levels/schema';
+import { createDecor } from '../render/decor/decor';
 import { createVillageVisuals } from '../render/village/villageVisuals';
 import { createWorldVisuals } from '../render/ships/worldVisuals';
 import { createOceanMesh, type OceanPalette, type OceanVisual } from '../render/ocean/oceanMesh';
@@ -89,6 +90,16 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
   });
   group.add(visuals.group);
 
+  // Dekor (ağaç + kaya): yalnızca render, sim'i etkilemez
+  const decor = createDecor(
+    level,
+    terrain,
+    options.planetRadius,
+    options.tideScale,
+    options.quality,
+  );
+  group.add(decor.group);
+
   const villageVisuals = createVillageVisuals(world, {
     planetRadius: options.planetRadius,
     iconParent: options.iconParent,
@@ -149,14 +160,17 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
       tideScale = scale;
       terrainVisual.updateTideScale(scale);
       ocean.setTideScale(scale);
+      decor.setTideScale(scale);
     },
     setQuality(quality: QualityPreset): void {
       ocean.setQuality(quality);
+      decor.setQuality(quality);
     },
     dispose(): void {
       group.removeFromParent();
       visuals.dispose();
       villageVisuals.dispose();
+      decor.dispose();
       ocean.dispose();
       terrainVisual.dispose();
     },

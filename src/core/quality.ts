@@ -8,6 +8,8 @@ export interface QualityPreset {
   readonly waveSines: number;
   readonly starCount: number;
   readonly tiltShift: boolean;
+  /** Gezegen dekorundaki ağaç sayısı (kayalar her kademede aynıdır). */
+  readonly treeCount: number;
 }
 
 export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
@@ -19,6 +21,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
     waveSines: 0,
     starCount: 800,
     tiltShift: false,
+    treeCount: 40,
   },
   medium: {
     tier: 'medium',
@@ -28,6 +31,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
     waveSines: 2,
     starCount: 2000,
     tiltShift: false,
+    treeCount: 120,
   },
   high: {
     tier: 'high',
@@ -37,6 +41,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
     waveSines: 3,
     starCount: 4000,
     tiltShift: true,
+    treeCount: 250,
   },
 };
 
