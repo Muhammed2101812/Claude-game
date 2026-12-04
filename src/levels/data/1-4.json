@@ -1,0 +1,21 @@
+{
+  "id": "1-4",
+  "name": "Karaya Oturmuş",
+  "chapter": 1,
+  "planet": {
+    "radius": 10,
+    "seed": 1337,
+    "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
+  },
+  "terrain": [
+    { "type": "island", "at": [1, 28], "radius": 5, "height": 0.15, "softness": 0.5 },
+    { "type": "island", "at": [14, 62], "radius": 6, "height": 0.8, "softness": 0.6 }
+  ],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": -65, "response": 2.6 }],
+  "ships": [{ "at": [1, 30], "draft": 0.6 }],
+  "harbors": [{ "at": [0, 98], "radius": 5 }],
+  "goals": {
+    "primary": [{ "type": "shipsDocked", "count": 1 }],
+    "stars": [{ "type": "moonTravelMax", "deg": 200 }]
+  }
+}

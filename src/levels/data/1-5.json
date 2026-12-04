@@ -1,0 +1,27 @@
+{
+  "id": "1-5",
+  "name": "İki Gemi, İki Liman",
+  "chapter": 1,
+  "planet": {
+    "radius": 10,
+    "seed": 1337,
+    "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
+  },
+  "terrain": [
+    { "type": "island", "at": [13, 52], "radius": 8, "height": 0.8, "softness": 0.6 },
+    { "type": "island", "at": [-13, -128], "radius": 8, "height": 0.8, "softness": 0.6 }
+  ],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": -70, "response": 2.6 }],
+  "ships": [
+    { "at": [2, 20], "draft": 0.6 },
+    { "at": [-2, -160], "draft": 0.6 }
+  ],
+  "harbors": [
+    { "at": [0, 92], "radius": 5 },
+    { "at": [0, -88], "radius": 5 }
+  ],
+  "goals": {
+    "primary": [{ "type": "shipsDocked", "count": 2 }],
+    "stars": [{ "type": "moonTravelMax", "deg": 200 }]
+  }
+}

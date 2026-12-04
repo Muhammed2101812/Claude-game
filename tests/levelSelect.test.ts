@@ -11,7 +11,7 @@ describe('chooseLevel', () => {
     expect(c.warning).toBeNull();
   });
 
-  it.each(['1-1', '1-2', '1-3'])('?level=%s o bölümü açar', (id) => {
+  it.each(['1-1', '1-2', '1-3', '1-8'])('?level=%s o bölümü açar', (id) => {
     const c = chooseLevel(`?level=${id}`, levels);
     expect(c.level.id).toBe(id);
     expect(c.warning).toBeNull();
@@ -29,10 +29,11 @@ describe('chooseLevel', () => {
 });
 
 describe('nextLevelOf', () => {
-  it('sıradaki bölümü verir; 1-3’ten sonra 1-1’e döner', () => {
-    const [a, b, c] = levels;
-    expect(nextLevelOf(levels, a!).id).toBe(b!.id);
-    expect(nextLevelOf(levels, b!).id).toBe(c!.id);
-    expect(nextLevelOf(levels, c!).id).toBe('1-1');
+  it('sıradaki bölümü verir; sonuncudan sonra 1-1’e döner', () => {
+    levels.forEach((level, i) => {
+      const expected = levels[(i + 1) % levels.length]!;
+      expect(nextLevelOf(levels, level).id).toBe(expected.id);
+    });
+    expect(nextLevelOf(levels, levels[levels.length - 1]!).id).toBe('1-1');
   });
 });

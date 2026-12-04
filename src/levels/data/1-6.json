@@ -1,0 +1,44 @@
+{
+  "id": "1-6",
+  "name": "Boğaz",
+  "chapter": 1,
+  "planet": {
+    "radius": 10,
+    "seed": 1337,
+    "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
+  },
+  "terrain": [
+    {
+      "type": "sandbar",
+      "from": [10, 28],
+      "to": [10, 90],
+      "width": 11,
+      "height": 0.9,
+      "softness": 0.6
+    },
+    {
+      "type": "sandbar",
+      "from": [-10, 28],
+      "to": [-10, 90],
+      "width": 11,
+      "height": 0.9,
+      "softness": 0.6
+    },
+    {
+      "type": "sandbar",
+      "from": [0, 34],
+      "to": [0, 88],
+      "width": 8,
+      "height": -0.9,
+      "softness": 0.7
+    },
+    { "type": "reef", "at": [0, 62], "radius": 11, "height": -0.2, "softness": 0.5 }
+  ],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": -12, "response": 1.2 }],
+  "ships": [{ "at": [0, 6], "draft": 0.6 }],
+  "harbors": [{ "at": [0, 108], "radius": 5 }],
+  "goals": {
+    "primary": [{ "type": "shipsDocked", "count": 1 }],
+    "stars": [{ "type": "moonTravelMax", "deg": 150 }]
+  }
+}

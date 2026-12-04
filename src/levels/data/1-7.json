@@ -1,0 +1,24 @@
+{
+  "id": "1-7",
+  "name": "Takımada",
+  "chapter": 1,
+  "planet": {
+    "radius": 10,
+    "seed": 1337,
+    "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
+  },
+  "terrain": [
+    { "type": "reef", "at": [0, 32], "radius": 6, "height": -0.1, "softness": 0.5 },
+    { "type": "reef", "at": [0, 60], "radius": 6, "height": 0.12, "softness": 0.5 },
+    { "type": "reef", "at": [0, 88], "radius": 6, "height": 0.0, "softness": 0.5 },
+    { "type": "island", "at": [15, 46], "radius": 5, "height": 0.8, "softness": 0.6 },
+    { "type": "island", "at": [-13, 74], "radius": 5, "height": 0.8, "softness": 0.6 }
+  ],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": -12, "response": 2.6 }],
+  "ships": [{ "at": [0, 6], "draft": 0.6 }],
+  "harbors": [{ "at": [0, 112], "radius": 5 }],
+  "goals": {
+    "primary": [{ "type": "shipsDocked", "count": 1 }],
+    "stars": [{ "type": "moonTravelMax", "deg": 155 }]
+  }
+}
