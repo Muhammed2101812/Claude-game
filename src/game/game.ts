@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { PrototypeTuningState } from '../core/debug';
+import { createAudioEngine } from '../core/audio';
+import { createSoundscape } from '../core/soundscape';
 import { createInputController } from '../core/input';
 import { createGameLoop } from '../core/loop';
 import { DEFAULT_QUALITY_TIER, getQualityPreset, type QualityTier } from '../core/quality';
@@ -25,6 +27,7 @@ import { SHIP_SCALE } from '../render/ships/worldVisuals';
 import { SHIP_LENGTH } from '../render/ships/shipGeometry';
 import { latLonToDir, type Vec3 } from '../sim/vec3';
 import { createHud, type GoalCounter } from '../ui/hud';
+import { tideActivity } from './audioDirector';
 import { chooseLevel, nextLevelOf } from './levelSelect';
 import { createProgress } from './progress';
 import { buildStarSlots } from './starSlots';
@@ -70,6 +73,10 @@ export interface GameHooks {
   setQualityTier(tier: QualityTier): void;
   /** Bir sonraki kare kayan yıldızı başlatır (test). */
   triggerShootingStar(): void;
+  /** Ses durumu ve ayarları (teşhis). */
+  audioState(): { available: boolean; running: boolean; music: boolean; sfx: boolean };
+  /** Müzik/efekt ayarını değiştirir (test). */
+  setAudio(music: boolean, sfx: boolean): void;
 }
 
 export interface ScreenPoint {
@@ -240,6 +247,10 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   post.setBloomIntensity(tuning.bloomIntensity);
   post.resize(window.innerWidth, window.innerHeight);
 
+  // --- Ses: tek AudioContext, ilk dokunuşta kurulur (iOS); sim'den yalnızca okur ---
+  const audio = createAudioEngine();
+  const soundscape = createSoundscape(audio);
+
   // --- HUD ve ilerleme ---
   const progress = createProgress();
   const hud = createHud(uiRoot, {
@@ -329,6 +340,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   const loadLevel = (level: Level, keepCamera = false): void => {
     session?.dispose();
     session = buildSession(level);
+    soundscape.setChapter(level.chapter);
     scene.add(session.group);
     session.setDepthRingsVisible(showDepthRings);
     pendingMoonTarget = null;
@@ -348,6 +360,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     const slots = buildStarSlots(world.goals);
     const earned = world.stars ?? 0;
     progress.submit(session.level.id, earned);
+    soundscape.playResolve();
     input.setMoonDragEnabled(false);
     hud.showWin({
       levelLabel: `${session.level.id} · ${session.level.name}`,
@@ -528,6 +541,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       fillLight.position.copy(orbitCamera.camera.position);
       sky.update(elapsedSec, moonVisual.renderDir);
       shootingStar.update(frameDt, orbitCamera.camera);
+      soundscape.update(tideActivity(session.world.bodies));
       session.render({
         elapsedSec,
         alpha,
@@ -611,6 +625,16 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
         for (let i = 0; i < ticks; i += 1) loopCallbacks.onTick(1 / 60);
       },
       triggerShootingStar: () => shootingStar.trigger(),
+      audioState: () => ({
+        available: audio.available,
+        running: audio.isRunning(),
+        music: audio.settings().music,
+        sfx: audio.settings().sfx,
+      }),
+      setAudio: (music, sfx) => {
+        audio.setMusicEnabled(music);
+        audio.setSfxEnabled(sfx);
+      },
       setQualityTier: (tier) => {
         tuning.qualityTier = tier;
         applyQualityTier(tier);
