@@ -61,9 +61,9 @@ Faz 6  Yayın ve dağıtım     ▓▓
 - [x] Sabit adımlı simülasyon döngüsü, `world.ts`
 - [x] Gemi sistemi: sürüklenme, derinlik kontrolü, karaya oturma, kıyıdan kayma
 - [x] Liman ve `shipsDocked` hedefi
-- [ ] Minimal HUD: hedef göstergesi, yeniden başlat
-- [ ] Su seviyesi önizleme konturu
-- [ ] Bölüm 1-1, 1-2, 1-3
+- [x] Minimal HUD: hedef göstergesi, yeniden başlat
+- [x] Su seviyesi önizleme konturu
+- [x] Bölüm 1-1, 1-2, 1-3
 
 **Kabul kriterleri**
 - 3 bölüm baştan sona oynanabiliyor; kazanma ve yeniden başlatma çalışıyor.

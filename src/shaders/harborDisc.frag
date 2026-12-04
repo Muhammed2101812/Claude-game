@@ -22,7 +22,7 @@ void main() {
   vec3 dockedColor = vec3(1.0, 0.71, 0.28);
   vec3 color = mix(idleColor, dockedColor, vParam);
 
-  float idleAlpha = ring * (0.28 + 0.4 * pulse) + (1.0 - smoothstep(0.0, 1.0, r)) * 0.05 * pulse;
+  float idleAlpha = ring * (0.5 + 0.45 * pulse) + (1.0 - smoothstep(0.0, 1.0, r)) * 0.12 * pulse;
   float dockedAlpha = ring * 0.95 + (1.0 - smoothstep(0.1, 1.0, r)) * 0.32;
   float alpha = mix(idleAlpha, dockedAlpha, vParam) * vOpacity;
   if (alpha < 0.01) discard;
