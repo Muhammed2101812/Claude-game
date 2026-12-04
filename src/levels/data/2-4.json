@@ -8,30 +8,30 @@
     "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
   },
   "terrain": [
-    { "type": "island", "at": [0, 66], "radius": 24, "height": 1.0, "softness": 0.5 },
-    { "type": "island", "at": [0, 117], "radius": 12, "height": 1.0, "softness": 0.5 },
+    { "type": "island", "at": [0, 52], "radius": 24, "height": 1.0, "softness": 0.5 },
+    { "type": "island", "at": [0, 103], "radius": 12, "height": 1.0, "softness": 0.5 },
     {
       "type": "sandbar",
-      "from": [0, 66],
-      "to": [0, 117],
+      "from": [0, 52],
+      "to": [0, 103],
       "width": 5,
       "height": -0.25,
       "softness": 0.7
     }
   ],
-  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": 92, "response": 2.6 }],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": 78, "response": 2.6 }],
   "ships": [],
   "harbors": [],
   "goals": {
     "primary": [{ "type": "villagersArrived", "count": 3 }],
     "stars": [{ "type": "noFlood" }, { "type": "moonTravelMax", "deg": 118 }]
   },
-  "villages": [{ "at": [0, 52], "base": 0.5, "floodTime": 2 }],
+  "villages": [{ "at": [0, 38], "base": 0.5, "floodTime": 2 }],
   "paths": {
     "nodes": [
-      [0, 52],
-      [0, 96],
-      [0, 117]
+      [0, 38],
+      [0, 82],
+      [0, 103]
     ],
     "edges": [
       [0, 1],
