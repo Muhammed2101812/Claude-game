@@ -371,7 +371,22 @@ body {
 
 /* Başarısızlık kartı: kazanma kartıyla aynı iskelet, gecikmesiz ve büyük düğme */
 .lose-card {
-  animation: win-card-in 0.3s ease-out both;
+  /* Kart planetin altında durur: batan köy kartın arkasında kalmasın */
+  top: auto;
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 20px));
+  transform: translate(-50%, 0);
+  animation: lose-card-in 0.3s ease-out both;
+}
+
+@keyframes lose-card-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 
 .lose-card .win-title {
