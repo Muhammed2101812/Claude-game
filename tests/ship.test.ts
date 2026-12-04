@@ -5,6 +5,11 @@ import { latLonToDir, length, dot, vec3, type Vec3 } from '../src/sim/vec3';
 import { createWorld, tickWorld, type World } from '../src/sim/world';
 import { makeLevel, terrainOf } from './helpers';
 
+/** Gemi fiziği testlerinde liman yok: gemiler tepede yanaşmadan fiziği görülsün. */
+function seaLevel(overrides: Partial<Level> = {}): Level {
+  return makeLevel({ harbors: [], ...overrides });
+}
+
 const DT = 1 / 60;
 const NO_INPUT = { moonTargets: [null] } as const;
 
@@ -34,7 +39,7 @@ function setAmp(world: World, amp: number): void {
 
 describe('gemi: sürüklenme (gradient modeli)', () => {
   it('açık denizde Ay sabitken en yakın kabarma tepesine ilerler ve tepede durur', () => {
-    const level = makeLevel({ ships: [{ at: [10, 30], draft: 0.6 }] });
+    const level = seaLevel({ ships: [{ at: [10, 30], draft: 0.6 }] });
     const world = worldOf(level);
     const peak = latLonToDir(0, 0);
     const start = angleDeg(world.ships[0]!.pos, peak);
@@ -51,7 +56,7 @@ describe('gemi: sürüklenme (gradient modeli)', () => {
   });
 
   it('~30° yolu birkaç saniyede (1–10 sn) katetmeli: oyun hissi sınırları', () => {
-    const level = makeLevel({ ships: [{ at: [0, 30], draft: 0.6 }] });
+    const level = seaLevel({ ships: [{ at: [0, 30], draft: 0.6 }] });
     const world = worldOf(level);
     const peak = latLonToDir(0, 0);
     let t = 0;
@@ -64,7 +69,7 @@ describe('gemi: sürüklenme (gradient modeli)', () => {
   });
 
   it("Ay'ın tam karşısındaki gemi arka kabarmaya gider", () => {
-    const level = makeLevel({ ships: [{ at: [0, 160], draft: 0.6 }] });
+    const level = seaLevel({ ships: [{ at: [0, 160], draft: 0.6 }] });
     const world = worldOf(level);
     run(world, 20);
     const ship = world.ships[0]!;
@@ -75,7 +80,7 @@ describe('gemi: sürüklenme (gradient modeli)', () => {
 
 describe('gemi: karaya oturma', () => {
   // Taban -1.0, draft 0.6: Ay'a dik (c=0) noktada su −0.5·amp, derinlik 1.0 − 0.5·amp.
-  const level = makeLevel({
+  const level = seaLevel({
     planet: { radius: 10, seed: 1, seabed: { depth: -1, noiseAmp: 0, noiseFreq: 0.0001 } },
     ships: [{ at: [0, 90], draft: 0.6 }],
   });
@@ -111,7 +116,7 @@ describe('gemi: karaya oturma', () => {
 
 describe('gemi: kıyı', () => {
   // Gemi tepeye (0,0) giderken adanın kıyısına çapraz gelir; kıyıyı sıyırıp tepeye ulaşmalı.
-  const level = makeLevel({
+  const level = seaLevel({
     terrain: [{ type: 'island', at: [0, 16], radius: 9, height: 1.5, softness: 0.4 }],
     ships: [{ at: [-14, 34], draft: 0.6 }],
   });
@@ -142,7 +147,7 @@ describe('gemi: kıyı', () => {
 
 describe('gemi: gemi–gemi çarpışması', () => {
   it('iki gemi aynı tepeye giderken üst üste binmez', () => {
-    const level = makeLevel({
+    const level = seaLevel({
       ships: [
         { at: [0, 20], draft: 0.6 },
         { at: [0, -20], draft: 0.6 },
@@ -161,7 +166,7 @@ describe('gemi: gemi–gemi çarpışması', () => {
   });
 
   it('tam üst üste doğan iki gemi deterministik olarak ayrılır', () => {
-    const level = makeLevel({
+    const level = seaLevel({
       ships: [
         { at: [0, 0], draft: 0.6 },
         { at: [0, 0], draft: 0.6 },
@@ -178,7 +183,7 @@ describe("gemi: 'current' modeli", () => {
   const current: ShipTuning = { ...DEFAULT_SHIP_TUNING, model: 'current' };
 
   it('Ay sabitken (yerleşmiş su) gemi hızı → 0 ve gemi yerinde kalır', () => {
-    const level = makeLevel({ ships: [{ at: [10, 30], draft: 0.6 }] });
+    const level = seaLevel({ ships: [{ at: [10, 30], draft: 0.6 }] });
     const world = worldOf(level, current);
     const ship = world.ships[0]!;
     const start = ship.pos;
@@ -190,7 +195,7 @@ describe("gemi: 'current' modeli", () => {
   });
 
   it('Ay hareket edince gemi sürüklenir', () => {
-    const level = makeLevel({ ships: [{ at: [0, 30], draft: 0.6 }] });
+    const level = seaLevel({ ships: [{ at: [0, 30], draft: 0.6 }] });
     const world = worldOf(level, current);
     const start = world.ships[0]!.pos;
     let maxSpeed = 0;
@@ -203,7 +208,7 @@ describe("gemi: 'current' modeli", () => {
   });
 
   it("'current' modelinde gradient modeline göre Ay sabitken gemi tepeye gitmez", () => {
-    const level = makeLevel({ ships: [{ at: [0, 30], draft: 0.6 }] });
+    const level = seaLevel({ ships: [{ at: [0, 30], draft: 0.6 }] });
     const world = worldOf(level, current);
     run(world, 10);
     expect(angleDeg(world.ships[0]!.pos, latLonToDir(0, 30))).toBeLessThan(1e-6);

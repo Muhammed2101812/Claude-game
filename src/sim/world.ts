@@ -1,7 +1,7 @@
 import type { Level } from '../levels/schema';
 import { type CelestialBody, createMoonBody, setBodyTarget, stepBodies } from './bodies';
-import { createGoals, type GoalsState } from './goals';
-import { createHarbor, type Harbor } from './harbor';
+import { allPrimaryMet, countStars, createGoals, evaluateGoals, type GoalsState } from './goals';
+import { createHarbor, type Harbor, stepHarbors } from './harbor';
 import { createShip, stepShips, DEFAULT_SHIP_TUNING, type Ship, type ShipTuning } from './ship';
 import type { TerrainHeightFn } from './terrain';
 import { cross, dot, length, type Vec3 } from './vec3';
@@ -73,11 +73,14 @@ function angleBetween(a: Vec3, b: Vec3): number {
  *   1. girdi   – Ay hedefleri işlenir, `moonTravelDeg` birikir
  *   2. cisimler – `stepBodies` (gecikmeli yön/genlik)
  *   3. gemiler  – `stepShips`
- *   4. limanlar – (F2.1-G5)
- *   5. hedefler – (F2.1-G5)
+ *   4. limanlar – `stepHarbors`
+ *   5. hedefler – `evaluateGoals` → kazanma
+ * `tick` sayacı fonksiyonun başında artar.
  * Kazanıldıktan sonra fizik sürer (animasyon için) ama hedefler ve sonuç dondurulmuştur.
  */
 export function tickWorld(world: World, input: WorldInput, dt: number): void {
+  world.tick += 1; // bu tick artık işleniyor: wonAtTick = işlenen tick sayısı
+
   // 1. Girdi
   const n = Math.min(world.bodies.length, input.moonTargets.length);
   for (let i = 0; i < n; i += 1) {
@@ -95,7 +98,18 @@ export function tickWorld(world: World, input: WorldInput, dt: number): void {
   // 3. Gemiler (sürüklenme, kıyı, gemi–gemi çarpışması)
   stepShips(world.ships, world.bodies, world.terrain, world.tuning, dt);
 
-  world.tick += 1;
+  // 4. Limanlar (yanaşma ve merkeze çekilme)
+  stepHarbors(world.ships, world.harbors, dt);
+
+  // 5. Hedefler: kazanıldığı tick'te sonuç dondurulur
+  if (world.status === 'playing') {
+    evaluateGoals(world.goals, world);
+    if (allPrimaryMet(world.goals)) {
+      world.status = 'won';
+      world.wonAtTick = world.tick;
+      world.stars = countStars(world.goals);
+    }
+  }
 }
 
 const f = (x: number): string => x.toFixed(9);
