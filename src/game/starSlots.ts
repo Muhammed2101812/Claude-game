@@ -18,6 +18,8 @@ export function describeStarGoal(goal: LevelGoal): string {
       return `Ay en fazla ${goal.deg}° yol alsın`;
     case 'shipsDocked':
       return `${goal.count} gemi limanda`;
+    case 'villagersArrived':
+      return `${goal.count} köylü varsın`;
     case 'noFlood':
       return 'Hiç köy sular altında kalmasın';
     case 'collect':

@@ -102,11 +102,129 @@ describe('validateLevel', () => {
     expect(errorsOf(lvl)).toEqual(['bodies: 1 ile 3 arasında eleman olmalı']);
   });
 
-  it('Faz 3 alanları yalnızca tür olarak denetlenir', () => {
+  it('Faz 3 alanlarının türü bozuksa hata verir', () => {
     const lvl = validLevel();
     lvl['villages'] = 'x';
     lvl['paths'] = [];
-    expect(errorsOf(lvl)).toEqual(['villages: dizi olmalı', 'paths: nesne olmalı']);
+    expect(errorsOf(lvl)).toEqual(['paths: nesne olmalı', 'villages: dizi olmalı']);
+  });
+});
+
+/** Faz 3 alanlarının tamamını içeren geçerli bölüm. */
+function phase3Level(): Record<string, unknown> {
+  const lvl = validLevel();
+  lvl['paths'] = {
+    nodes: [
+      [12, 45],
+      [0, 60],
+      [0, 90],
+    ],
+    edges: [
+      [0, 1],
+      [1, 2],
+    ],
+  };
+  lvl['villagers'] = [{ from: 0, to: 2, count: 3 }];
+  lvl['collectibles'] = [{ type: 'pearl', at: [-5, 75] }];
+  lvl['goals'] = {
+    primary: [
+      { type: 'shipsDocked', count: 1 },
+      { type: 'villagersArrived', count: 3 },
+    ],
+    stars: [{ type: 'collect', id: 'pearl' }, { type: 'noFlood' }],
+  };
+  return lvl;
+}
+
+describe('validateLevel (Faz 3 alanları)', () => {
+  it('köylü, yol, inci ve yeni hedefler içeren bölüm geçerli', () => {
+    expect(errorsOf(phase3Level())).toEqual([]);
+  });
+
+  it('isteğe bağlı id ile özel kimlikli inci eşleşir', () => {
+    const lvl = phase3Level();
+    lvl['collectibles'] = [{ type: 'pearl', at: [0, 0], id: 'p-gizli' }];
+    lvl['goals'] = {
+      primary: [{ type: 'shipsDocked', count: 1 }],
+      stars: [{ type: 'collect', id: 'p-gizli' }],
+    };
+    expect(errorsOf(lvl)).toEqual([]);
+  });
+
+  it('geçersiz kenar indeksi raporlanır', () => {
+    const lvl = phase3Level();
+    (lvl['paths'] as { edges: unknown }).edges = [[0, 7]];
+    expect(errorsOf(lvl)).toEqual(['paths.edges[0].1: geçersiz düğüm indeksi (0..2)']);
+  });
+
+  it('kendine bağlanan kenar reddedilir', () => {
+    const lvl = phase3Level();
+    (lvl['paths'] as { edges: unknown }).edges = [[1, 1]];
+    expect(errorsOf(lvl)).toEqual(['paths.edges[0]: kendine bağlanan kenar olamaz']);
+  });
+
+  it('geçersiz köylü from/to indeksi raporlanır', () => {
+    const lvl = phase3Level();
+    lvl['villagers'] = [{ from: -1, to: 5, count: 1 }];
+    lvl['goals'] = { primary: [{ type: 'shipsDocked', count: 1 }] };
+    expect(errorsOf(lvl)).toEqual([
+      'villagers[0].from: geçersiz düğüm indeksi (0..2)',
+      'villagers[0].to: geçersiz düğüm indeksi (0..2)',
+    ]);
+  });
+
+  it('yol ağı olmadan köylü tanımlanamaz', () => {
+    const lvl = phase3Level();
+    delete lvl['paths'];
+    lvl['goals'] = { primary: [{ type: 'shipsDocked', count: 1 }] };
+    expect(errorsOf(lvl)).toEqual(
+      expect.arrayContaining(["villagers: 'paths' olmadan köylü tanımlanamaz"]),
+    );
+  });
+
+  it('olmayan collect.id raporlanır', () => {
+    const lvl = phase3Level();
+    lvl['goals'] = {
+      primary: [{ type: 'shipsDocked', count: 1 }],
+      stars: [{ type: 'collect', id: 'elmas' }],
+    };
+    expect(errorsOf(lvl)).toEqual(["goals.stars[0].id: bölümde 'elmas' kimlikli toplanabilir yok"]);
+  });
+
+  it('negatif veya sıfır floodTime reddedilir', () => {
+    const lvl = phase3Level();
+    lvl['villages'] = [{ at: [12, 45], base: 0.9, floodTime: -4 }];
+    expect(errorsOf(lvl)).toEqual(["villages[0].floodTime: sayı olmalı, 0'dan büyük"]);
+    lvl['villages'] = [{ at: [12, 45], base: 0.9, floodTime: 0 }];
+    expect(errorsOf(lvl)).toEqual(["villages[0].floodTime: sayı olmalı, 0'dan büyük"]);
+  });
+
+  it('base sayı olmalı', () => {
+    const lvl = phase3Level();
+    lvl['villages'] = [{ at: [12, 45], base: 'yüksek', floodTime: 4 }];
+    expect(errorsOf(lvl)).toEqual(['villages[0].base: sayı olmalı']);
+  });
+
+  it("collectibles.type yalnızca 'pearl'", () => {
+    const lvl = phase3Level();
+    lvl['collectibles'] = [{ type: 'gem', at: [0, 0] }];
+    lvl['goals'] = { primary: [{ type: 'shipsDocked', count: 1 }] };
+    expect(errorsOf(lvl)).toEqual(["collectibles[0].type: 'pearl' olmalı"]);
+  });
+
+  it('tekrarlanan toplanabilir kimliği reddedilir', () => {
+    const lvl = phase3Level();
+    lvl['collectibles'] = [
+      { type: 'pearl', at: [0, 0] },
+      { type: 'pearl', at: [1, 1] },
+    ];
+    expect(errorsOf(lvl)).toEqual(["collectibles[1].id: 'pearl' kimliği tekrarlanıyor"]);
+  });
+
+  it('villagersArrived sayısı köylü sayısını aşamaz', () => {
+    const lvl = phase3Level();
+    lvl['goals'] = { primary: [{ type: 'villagersArrived', count: 4 }] };
+    expect(errorsOf(lvl)).toEqual(['goals.primary[0].count: köylü sayısından (3) büyük olamaz']);
   });
 });
 

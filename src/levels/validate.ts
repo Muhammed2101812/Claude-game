@@ -146,7 +146,15 @@ function validateBodies(c: Collector, root: Obj): void {
   });
 }
 
-function validateGoalList(c: Collector, list: unknown[], path: string, shipCount: number): void {
+/** Hedef doğrulaması için bölümün diğer alanlarından toplanan bağlam. */
+interface GoalCtx {
+  readonly shipCount: number;
+  readonly villagerCount: number;
+  /** Toplanabilirlerin (varsayılan `type` uygulanmış) kimlikleri. */
+  readonly collectibleIds: readonly string[];
+}
+
+function validateGoalList(c: Collector, list: unknown[], path: string, ctx: GoalCtx): void {
   list.forEach((raw, i) => {
     const p = `${path}[${i}]`;
     if (!isObj(raw)) {
@@ -161,8 +169,21 @@ function validateGoalList(c: Collector, list: unknown[], path: string, shipCount
         if (isNum(count)) {
           if (!Number.isInteger(count)) {
             c.add(join(p, 'count'), 'tam sayı olmalı');
-          } else if (count > shipCount) {
-            c.add(join(p, 'count'), `gemi sayısından (${shipCount}) büyük olamaz`);
+          } else if (count > ctx.shipCount) {
+            c.add(join(p, 'count'), `gemi sayısından (${ctx.shipCount}) büyük olamaz`);
+          }
+        }
+        break;
+      }
+      case 'villagersArrived': {
+        c.noUnknownKeys(raw, ['type', 'count'], p);
+        c.num(raw, 'count', p, { min: 1 });
+        const count = raw['count'];
+        if (isNum(count)) {
+          if (!Number.isInteger(count)) {
+            c.add(join(p, 'count'), 'tam sayı olmalı');
+          } else if (count > ctx.villagerCount) {
+            c.add(join(p, 'count'), `köylü sayısından (${ctx.villagerCount}) büyük olamaz`);
           }
         }
         break;
@@ -178,12 +199,137 @@ function validateGoalList(c: Collector, list: unknown[], path: string, shipCount
         c.noUnknownKeys(raw, ['type', 'id'], p);
         if (typeof raw['id'] !== 'string' || raw['id'] === '') {
           c.add(join(p, 'id'), 'boş olmayan metin olmalı');
+        } else if (!ctx.collectibleIds.includes(raw['id'])) {
+          c.add(join(p, 'id'), `bölümde '${raw['id']}' kimlikli toplanabilir yok`);
         }
         break;
       default:
-        c.add(join(p, 'type'), "'shipsDocked', 'moonTravelMax', 'noFlood' veya 'collect' olmalı");
+        c.add(
+          join(p, 'type'),
+          "'shipsDocked', 'villagersArrived', 'moonTravelMax', 'noFlood' veya 'collect' olmalı",
+        );
     }
   });
+}
+
+/** Düğüm indeksi: tam sayı ve [0, nodeCount) aralığında. */
+function nodeIndex(c: Collector, o: Obj, key: string, path: string, nodeCount: number): number {
+  const v = o[key];
+  if (!isNum(v) || !Number.isInteger(v)) {
+    c.add(join(path, key), 'tam sayı düğüm indeksi olmalı');
+    return -1;
+  }
+  if (v < 0 || v >= nodeCount) {
+    c.add(join(path, key), `geçersiz düğüm indeksi (0..${nodeCount - 1})`);
+    return -1;
+  }
+  return v;
+}
+
+/** `paths`: düğümler ve kenarlar. Düğüm sayısını döndürür (yoksa 0). */
+function validatePaths(c: Collector, root: Obj): number {
+  const paths = root['paths'];
+  if (paths === undefined) return 0;
+  if (!isObj(paths)) {
+    c.add('paths', 'nesne olmalı');
+    return 0;
+  }
+  c.noUnknownKeys(paths, ['nodes', 'edges'], 'paths');
+  const nodes = c.array(paths, 'nodes', 'paths');
+  nodes?.forEach((n, i) => c.latLon(n, `paths.nodes[${i}]`));
+  const nodeCount = nodes?.length ?? 0;
+  const edges = c.array(paths, 'edges', 'paths');
+  edges?.forEach((raw, i) => {
+    const p = `paths.edges[${i}]`;
+    if (!Array.isArray(raw) || raw.length !== 2) {
+      c.add(p, '[düğüm, düğüm] çifti olmalı');
+      return;
+    }
+    const pair: Obj = { 0: raw[0], 1: raw[1] };
+    const a = nodeIndex(c, pair, '0', p, nodeCount);
+    const b = nodeIndex(c, pair, '1', p, nodeCount);
+    if (a >= 0 && a === b) {
+      c.add(p, 'kendine bağlanan kenar olamaz');
+    }
+  });
+  return nodeCount;
+}
+
+/** `villagers`: grup sayısı toplamını (köylü sayısı) döndürür. */
+function validateVillagers(c: Collector, root: Obj, nodeCount: number): number {
+  if (root['villagers'] === undefined) return 0;
+  const list = c.array(root, 'villagers', '');
+  if (!list) return 0;
+  if (list.length > 0 && root['paths'] === undefined) {
+    c.add('villagers', "'paths' olmadan köylü tanımlanamaz");
+  }
+  let total = 0;
+  list.forEach((raw, i) => {
+    const p = `villagers[${i}]`;
+    if (!isObj(raw)) {
+      c.add(p, 'nesne olmalı');
+      return;
+    }
+    c.noUnknownKeys(raw, ['from', 'to', 'count'], p);
+    nodeIndex(c, raw, 'from', p, nodeCount);
+    nodeIndex(c, raw, 'to', p, nodeCount);
+    c.num(raw, 'count', p, { min: 1 });
+    const count = raw['count'];
+    if (isNum(count)) {
+      if (Number.isInteger(count)) total += count;
+      else c.add(join(p, 'count'), 'tam sayı olmalı');
+    }
+  });
+  return total;
+}
+
+function validateVillages(c: Collector, root: Obj): void {
+  if (root['villages'] === undefined) return;
+  const list = c.array(root, 'villages', '');
+  list?.forEach((raw, i) => {
+    const p = `villages[${i}]`;
+    if (!isObj(raw)) {
+      c.add(p, 'nesne olmalı');
+      return;
+    }
+    c.noUnknownKeys(raw, ['at', 'base', 'floodTime'], p);
+    c.latLon(raw['at'], join(p, 'at'));
+    c.num(raw, 'base', p);
+    c.num(raw, 'floodTime', p, { gt: 0 });
+  });
+}
+
+/** `collectibles`: etkin kimlik listesini (varsayılan `type`) döndürür. */
+function validateCollectibles(c: Collector, root: Obj): string[] {
+  const ids: string[] = [];
+  if (root['collectibles'] === undefined) return ids;
+  const list = c.array(root, 'collectibles', '');
+  list?.forEach((raw, i) => {
+    const p = `collectibles[${i}]`;
+    if (!isObj(raw)) {
+      c.add(p, 'nesne olmalı');
+      return;
+    }
+    c.noUnknownKeys(raw, ['type', 'at', 'id'], p);
+    if (raw['type'] !== 'pearl') {
+      c.add(join(p, 'type'), "'pearl' olmalı");
+    }
+    c.latLon(raw['at'], join(p, 'at'));
+    let id: string | null = typeof raw['type'] === 'string' ? raw['type'] : null;
+    if (raw['id'] !== undefined) {
+      if (typeof raw['id'] !== 'string' || raw['id'] === '') {
+        c.add(join(p, 'id'), 'boş olmayan metin olmalı');
+        id = null;
+      } else {
+        id = raw['id'];
+      }
+    }
+    if (id !== null) {
+      if (ids.includes(id)) c.add(join(p, 'id'), `'${id}' kimliği tekrarlanıyor`);
+      else ids.push(id);
+    }
+  });
+  return ids;
 }
 
 /**
@@ -264,7 +410,14 @@ export function validateLevel(data: unknown): ValidationResult {
     });
   }
 
+  // Faz 3 alanları (goals bunlara bağlı olduğu için önce doğrulanır)
+  const nodeCount = validatePaths(c, data);
+  const villagerCount = validateVillagers(c, data, nodeCount);
+  validateVillages(c, data);
+  const collectibleIds = validateCollectibles(c, data);
+
   // goals
+  const goalCtx: GoalCtx = { shipCount, villagerCount, collectibleIds };
   const goals = data['goals'];
   if (!isObj(goals)) {
     c.add('goals', 'nesne olmalı');
@@ -275,23 +428,16 @@ export function validateLevel(data: unknown): ValidationResult {
       if (primary.length < 1) {
         c.add('goals.primary', 'en az 1 eleman olmalı');
       }
-      validateGoalList(c, primary, 'goals.primary', shipCount);
+      validateGoalList(c, primary, 'goals.primary', goalCtx);
     }
     if (goals['stars'] !== undefined) {
       const stars = c.array(goals, 'stars', 'goals');
       if (stars) {
-        validateGoalList(c, stars, 'goals.stars', shipCount);
+        validateGoalList(c, stars, 'goals.stars', goalCtx);
       }
     }
   }
 
-  // Sonraki fazların isteğe bağlı alanları: yalnızca tür kontrolü
-  for (const key of ['villages', 'villagers', 'collectibles'] as const) {
-    if (data[key] !== undefined) c.array(data, key, '');
-  }
-  if (data['paths'] !== undefined && !isObj(data['paths'])) {
-    c.add('paths', 'nesne olmalı');
-  }
   if (data['tutorial'] !== undefined && typeof data['tutorial'] !== 'string') {
     c.add('tutorial', 'metin olmalı');
   }

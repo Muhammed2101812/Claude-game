@@ -41,6 +41,7 @@ export interface LevelHarbor {
 export type LevelGoal =
   | { readonly type: 'shipsDocked'; readonly count: number }
   | { readonly type: 'moonTravelMax'; readonly deg: number }
+  | { readonly type: 'villagersArrived'; readonly count: number }
   | { readonly type: 'noFlood' }
   | { readonly type: 'collect'; readonly id: string };
 
@@ -49,11 +50,31 @@ export interface LevelGoals {
   readonly stars?: readonly LevelGoal[];
 }
 
-/** Faz 3 alanları: yalnızca "dizi/nesne mi" diye doğrulanır, içerik tipi gevşektir. */
+/** Köy: merkez, taban yüksekliği (gelgit genliği biriminde) ve sel süresi (saniye). */
 export interface LevelVillage {
   readonly at: LatLon;
   readonly base: number;
   readonly floodTime: number;
+}
+
+/** Yol ağı: düğümler [lat, lon], kenarlar düğüm indeks çiftleri. */
+export interface LevelPaths {
+  readonly nodes: readonly LatLon[];
+  readonly edges: readonly (readonly [number, number])[];
+}
+
+/** Köylü grubu: `from` düğümünden `to` düğümüne `count` köylü. */
+export interface LevelVillagers {
+  readonly from: number;
+  readonly to: number;
+  readonly count: number;
+}
+
+export interface LevelCollectible {
+  readonly type: 'pearl';
+  readonly at: LatLon;
+  /** `collect` yıldızının eşleştiği kimlik; varsayılanı `type`. */
+  readonly id?: string;
 }
 
 export interface Level {
@@ -69,9 +90,9 @@ export interface Level {
 
   // Sonraki fazlar (isteğe bağlı)
   readonly villages?: readonly LevelVillage[];
-  readonly paths?: Readonly<Record<string, unknown>>;
-  readonly villagers?: readonly Readonly<Record<string, unknown>>[];
-  readonly collectibles?: readonly Readonly<Record<string, unknown>>[];
+  readonly paths?: LevelPaths;
+  readonly villagers?: readonly LevelVillagers[];
+  readonly collectibles?: readonly LevelCollectible[];
   readonly tutorial?: string;
 }
 
