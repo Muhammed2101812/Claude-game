@@ -1,0 +1,42 @@
+{
+  "id": "2-1",
+  "name": "Cezir",
+  "chapter": 2,
+  "planet": {
+    "radius": 10,
+    "seed": 1337,
+    "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
+  },
+  "terrain": [
+    { "type": "island", "at": [0, 28], "radius": 8, "height": 1.0, "softness": 0.5 },
+    { "type": "island", "at": [0, 82], "radius": 8, "height": 1.0, "softness": 0.5 },
+    {
+      "type": "sandbar",
+      "from": [0, 28],
+      "to": [0, 82],
+      "width": 6,
+      "height": 0.0,
+      "softness": 0.6
+    }
+  ],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": 55, "response": 2.6 }],
+  "ships": [],
+  "harbors": [],
+  "goals": {
+    "primary": [{ "type": "villagersArrived", "count": 3 }],
+    "stars": [{ "type": "moonTravelMax", "deg": 112 }]
+  },
+  "villages": [{ "at": [0, 82], "base": 1.2, "floodTime": 8 }],
+  "paths": {
+    "nodes": [
+      [0, 28],
+      [0, 55],
+      [0, 82]
+    ],
+    "edges": [
+      [0, 1],
+      [1, 2]
+    ]
+  },
+  "villagers": [{ "from": 0, "to": 2, "count": 3 }]
+}

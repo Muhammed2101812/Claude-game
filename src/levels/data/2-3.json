@@ -1,0 +1,54 @@
+{
+  "id": "2-3",
+  "name": "Islak Ayaklar",
+  "chapter": 2,
+  "planet": {
+    "radius": 10,
+    "seed": 1337,
+    "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
+  },
+  "terrain": [
+    { "type": "island", "at": [0, 8], "radius": 13, "height": 1.0, "softness": 0.5 },
+    { "type": "island", "at": [0, 52], "radius": 13, "height": 1.0, "softness": 0.5 },
+    { "type": "island", "at": [0, 96], "radius": 13, "height": 1.0, "softness": 0.5 },
+    {
+      "type": "sandbar",
+      "from": [0, 8],
+      "to": [0, 52],
+      "width": 5,
+      "height": -0.25,
+      "softness": 0.7
+    },
+    {
+      "type": "sandbar",
+      "from": [0, 52],
+      "to": [0, 96],
+      "width": 5,
+      "height": -0.25,
+      "softness": 0.7
+    }
+  ],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": 30, "response": 2.6 }],
+  "ships": [],
+  "harbors": [],
+  "goals": {
+    "primary": [{ "type": "villagersArrived", "count": 6 }],
+    "stars": [{ "type": "moonTravelMax", "deg": 165 }]
+  },
+  "villages": [{ "at": [0, 96], "base": 1.2, "floodTime": 8 }],
+  "paths": {
+    "nodes": [
+      [0, 8],
+      [0, 52],
+      [0, 96]
+    ],
+    "edges": [
+      [0, 1],
+      [1, 2]
+    ]
+  },
+  "villagers": [
+    { "from": 0, "to": 1, "count": 3 },
+    { "from": 1, "to": 2, "count": 3 }
+  ]
+}

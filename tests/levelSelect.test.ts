@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseLevel, nextLevelOf } from '../src/game/levelSelect';
-import { listLevels } from '../src/levels/loader';
+import { getLevel, listLevels } from '../src/levels/loader';
 
 const levels = listLevels();
 
@@ -11,7 +11,7 @@ describe('chooseLevel', () => {
     expect(c.warning).toBeNull();
   });
 
-  it.each(['1-1', '1-2', '1-3', '1-8'])('?level=%s o bölümü açar', (id) => {
+  it.each(['1-1', '1-2', '1-3', '1-8', '2-1', '2-5'])('?level=%s o bölümü açar', (id) => {
     const c = chooseLevel(`?level=${id}`, levels);
     expect(c.level.id).toBe(id);
     expect(c.warning).toBeNull();
@@ -35,5 +35,25 @@ describe('nextLevelOf', () => {
       expect(nextLevelOf(levels, level).id).toBe(expected.id);
     });
     expect(nextLevelOf(levels, levels[levels.length - 1]!).id).toBe('1-1');
+  });
+
+  it('oyun sırası 1-1…1-8, 2-1…2-5; geliştirme bölümleri sıraya girmez', () => {
+    expect(levels.map((l) => l.id)).toEqual([
+      '1-1',
+      '1-2',
+      '1-3',
+      '1-4',
+      '1-5',
+      '1-6',
+      '1-7',
+      '1-8',
+      '2-1',
+      '2-2',
+      '2-3',
+      '2-4',
+      '2-5',
+    ]);
+    expect(getLevel('dev-koy')).toBeDefined();
+    expect(levels.some((l) => l.id.startsWith('dev'))).toBe(false);
   });
 });

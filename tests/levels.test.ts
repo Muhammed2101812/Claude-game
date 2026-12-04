@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getLevel, listLevels } from '../src/levels/loader';
 import { validateLevel } from '../src/levels/validate';
 import { runLevel, type MoonKeyframe, RUN_DT, scriptLonAt } from '../src/sim/runner';
+import { updatePassability } from '../src/sim/paths';
 import { createTerrainFromLevel } from '../src/sim/terrain';
 import { latLonToDir } from '../src/sim/vec3';
 import { createWorld, tickWorld, type World } from '../src/sim/world';
@@ -14,6 +15,11 @@ import level15 from '../src/levels/data/1-5.json';
 import level16 from '../src/levels/data/1-6.json';
 import level17 from '../src/levels/data/1-7.json';
 import level18 from '../src/levels/data/1-8.json';
+import level21 from '../src/levels/data/2-1.json';
+import level22 from '../src/levels/data/2-2.json';
+import level23 from '../src/levels/data/2-3.json';
+import level24 from '../src/levels/data/2-4.json';
+import level25 from '../src/levels/data/2-5.json';
 
 const TPS = Math.round(1 / RUN_DT);
 const seconds = (tick: number | null): number => (tick ?? Infinity) / TPS;
@@ -58,18 +64,33 @@ describe('Bölüm verisi', () => {
     ['1-6', level16],
     ['1-7', level17],
     ['1-8', level18],
+    ['2-1', level21],
+    ['2-2', level22],
+    ['2-3', level23],
+    ['2-4', level24],
+    ['2-5', level25],
   ])('%s JSON doğrulayıcıdan geçer', (id, data) => {
     const r = validateLevel(data);
     expect(r.ok, r.ok ? '' : r.errors.join('\n')).toBe(true);
     expect(getLevel(id)?.id).toBe(id);
   });
 
-  it('Bölüm 1 sıralı listelenir', () => {
-    expect(
-      listLevels()
-        .filter((l) => l.chapter === 1)
-        .map((l) => l.id),
-    ).toEqual(['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8']);
+  it('oyun sırası 1-1…1-8, 2-1…2-5', () => {
+    expect(listLevels().map((l) => l.id)).toEqual([
+      '1-1',
+      '1-2',
+      '1-3',
+      '1-4',
+      '1-5',
+      '1-6',
+      '1-7',
+      '1-8',
+      '2-1',
+      '2-2',
+      '2-3',
+      '2-4',
+      '2-5',
+    ]);
   });
 });
 
@@ -331,5 +352,239 @@ describe('1-8 Fener Gecesi', () => {
     const w = playWorld('1-8', [{ tick: 0, lonDeg: 60 }], 120);
     expect(w.status).toBe('playing');
     expect(w.ships.filter((s) => s.state === 'docked').length).toBeLessThan(3);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// F3.3-G2: Bölüm 2'nin ilk yarısı (köylüler)
+// ---------------------------------------------------------------------------------------------
+
+describe('2-1 Cezir', () => {
+  // Ay iki ada arasındaki kum dilinin üstünde başlar (yol ıslak). Suyu 90° öteye çek: yol açılır.
+  const solution: MoonKeyframe[] = [
+    { tick: 0, lonDeg: 55 },
+    { tick: 60, lonDeg: 55 },
+    { tick: 300, lonDeg: -35 },
+  ];
+
+  it('suyu başka yere çekince köylüler geçer ve bölüm kazanılır', () => {
+    const r = play('2-1', solution, 120);
+    expect(r.status).toBe('won');
+    expect(r.villagersArrived).toBe(3);
+    expect(seconds(r.wonAtTick)).toBeLessThan(60);
+    expect(r.stars).toBe(1);
+  });
+
+  it('Ay yolun üstünde kalırsa köylüler hiç yola çıkmaz', () => {
+    const w = playWorld('2-1', [], 60);
+    expect(w.status).toBe('playing');
+    expect(w.villagers.every((v) => v.state === 'waiting')).toBe(true);
+  });
+
+  it('Ay’ı yalnızca biraz kaydırmak (45°) yolu açmaz', () => {
+    const r = play('2-1', [{ tick: 0, lonDeg: 10 }], 60);
+    expect(r.status).toBe('playing');
+    expect(r.villagersArrived).toBe(0);
+  });
+});
+
+describe('2-2 Kenar Kuşak', () => {
+  // Yol kıyıya yakın, çok alçak: yalnızca Ay'a tam 90° olan kenar kuşakta kurur.
+  const solution: MoonKeyframe[] = [
+    { tick: 0, lonDeg: 55 },
+    { tick: 60, lonDeg: 55 },
+    { tick: 300, lonDeg: -36 },
+  ];
+
+  it('Ay yola 90° konumdayken köylüler geçer', () => {
+    const r = play('2-2', solution, 120);
+    expect(r.status).toBe('won');
+    expect(r.villagersArrived).toBe(3);
+    expect(seconds(r.wonAtTick)).toBeLessThan(60);
+    expect(r.stars).toBe(1);
+  });
+
+  it('karşı kabarma da aynı: Ay’ın öbür ucunda (144°) 90° ise yol yine açılır', () => {
+    const r = play('2-2', [{ tick: 0, lonDeg: 144 }], 60);
+    expect(r.status).toBe('won');
+  });
+
+  it('kolay yol: Ay’ı yolun üstüne koymak yolu açmaz', () => {
+    const w = playWorld('2-2', [{ tick: 0, lonDeg: 55 }], 60);
+    expect(w.status).toBe('playing');
+    expect(w.villagers.every((v) => v.state === 'waiting')).toBe(true);
+    expect(w.paths.edges.some((e) => e.passable)).toBe(false);
+  });
+
+  it('kolay yol: Ay’ı “biraz uzağa” (45° ya da 125°) koymak yeterli değil', () => {
+    for (const lon of [10, -70]) {
+      const w = playWorld('2-2', [{ tick: 0, lonDeg: lon }], 60);
+      expect(w.status, `Ay ${lon}°`).toBe('playing');
+      expect(w.villagers.every((v) => v.state === 'waiting')).toBe(true);
+    }
+  });
+});
+
+describe('2-3 Islak Ayaklar', () => {
+  // İki geçit, iki köylü grubu: A→B geçidi Ay ≈ −58°'deyken, B→C geçidi Ay ≈ −14°'deyken kurur.
+  // İkisi birden kuru olamaz; Ay'ı ikinci geçide ancak birinci grup karşıya geçince götür.
+  const solution: MoonKeyframe[] = [
+    { tick: 0, lonDeg: 30 },
+    { tick: 60, lonDeg: 30 },
+    { tick: 260, lonDeg: -58 },
+    { tick: 900, lonDeg: -58 },
+    { tick: 1060, lonDeg: -14 },
+  ];
+
+  it('sırayla açılan geçitlerle 6 köylü de geçer (yaklaşık 25 sn)', () => {
+    const r = play('2-3', solution, 120);
+    expect(r.status).toBe('won');
+    expect(r.villagersArrived).toBe(6);
+    expect(seconds(r.wonAtTick)).toBeLessThan(60);
+    expect(r.stars).toBe(1);
+  });
+
+  it('Ay’ı erken kaydırmak (birinci grup yürürken) onları geri döndürür; bölüm bitmez', () => {
+    const early: MoonKeyframe[] = [
+      { tick: 0, lonDeg: 30 },
+      { tick: 60, lonDeg: 30 },
+      { tick: 260, lonDeg: -58 },
+      { tick: 420, lonDeg: -58 },
+      { tick: 560, lonDeg: -14 },
+    ];
+    const w = playWorld('2-3', early, 60);
+    expect(w.status).toBe('playing');
+    // Yalnızca ikinci grup (3 köylü) varır; birinci grup geri dönüp ilk adada bekler
+    expect(w.villagers.filter((v) => v.state === 'arrived').length).toBe(3);
+    const first = w.villagers.filter((v) => v.group === 0);
+    expect(first.every((v) => v.state === 'waiting' && v.node === 0 && v.edge < 0)).toBe(true);
+  });
+
+  it('iki geçit aynı anda açılamaz: hiçbir Ay konumunda iki kenar birlikte kuru değil', () => {
+    const level = getLevel('2-3')!;
+    const terrain = createTerrainFromLevel(level);
+    for (let lon = -180; lon < 180; lon += 2) {
+      const w = createWorld(level, terrain);
+      w.bodies[0]!.dir = latLonToDir(0, lon);
+      updatePassability(w.paths, w.bodies);
+      const open = w.paths.edges.filter((e) => e.passable).length;
+      expect(open, `Ay ${lon}°`).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe('2-4 Sel Uyarısı', () => {
+  // Alçak köy (taban 0.5, sel süresi 2 sn) yolun başında. Kısa yol Ay'ı köyün üstünden geçirir.
+  // Uzun yol (öbür yönden, 94°) köye hiç su vermez.
+  const careful: MoonKeyframe[] = [
+    { tick: 0, lonDeg: 92 },
+    { tick: 60, lonDeg: 92 },
+    { tick: 300, lonDeg: 186 },
+  ];
+
+  it('dikkatli çözüm köye hiç taşmadan kazanır ve iki yıldızı da alır', () => {
+    const r = play('2-4', careful, 120);
+    expect(r.status).toBe('won');
+    expect(r.villagersArrived).toBe(3);
+    expect(seconds(r.wonAtTick)).toBeLessThan(60);
+    expect(r.stars).toBe(2);
+  });
+
+  it('hızlı ve dikkatsiz çözüm: Ay’ı köyün üstünden geçirmek köyü sular altında bırakır', () => {
+    // 2 sn'de doğrudan kısa yoldan (86°) ve 4 sn'de rahat hızla
+    for (const dragTicks of [120, 240]) {
+      const careless: MoonKeyframe[] = [
+        { tick: 0, lonDeg: 92 },
+        { tick: 60, lonDeg: 92 },
+        { tick: 60 + dragTicks, lonDeg: 6 },
+      ];
+      const w = playWorld('2-4', careless, 90);
+      expect(w.status, `${dragTicks} tick`).toBe('lost');
+      expect(w.lostReason).toEqual({ type: 'flood', villageIndex: 0 });
+    }
+  });
+
+  it('Ay’ı bir anda yola atmak köyü kaybettirmez ama sel yıldızı gider (su Ay’ı geç izler)', () => {
+    const r = play('2-4', [{ tick: 0, lonDeg: 6 }], 120);
+    expect(r.status).toBe('won');
+    expect(r.stars).toBe(1);
+  });
+});
+
+describe('2-5 Gemi mi, Köylü mü?', () => {
+  // Ay başta yolu açık tutuyor (≈ −35°) ve gemi kumsalda oturuyor. Önce köylüler geçsin; gemiyi
+  // yüzdürmek için Ay'ı kumsala getirmek yolu ıslatır. Sonra gemiyi limana taşı.
+  const solution: MoonKeyframe[] = [
+    { tick: 0, lonDeg: -35 },
+    { tick: 780, lonDeg: -35 },
+    { tick: 960, lonDeg: 58 },
+    { tick: 1200, lonDeg: 58 },
+    { tick: 1500, lonDeg: 100 },
+  ];
+
+  it('doğru sıra: önce köylüler, sonra gemi; bölüm kazanılır ve yıldız alınır', () => {
+    const r = play('2-5', solution, 120);
+    expect(r.status).toBe('won');
+    expect(r.villagersArrived).toBe(3);
+    expect(seconds(r.wonAtTick)).toBeLessThan(90);
+    expect(r.stars).toBe(1);
+  });
+
+  it('Ay yolu açık tutarsa köylüler geçer ama gemi karada kalır (yalnız yarısı)', () => {
+    const w = playWorld('2-5', [{ tick: 0, lonDeg: -35 }], 60);
+    expect(w.status).toBe('playing');
+    expect(w.villagers.filter((v) => v.state === 'arrived').length).toBe(3);
+    expect(w.ships[0]!.state).toBe('grounded');
+  });
+
+  it('Ay’ı doğrudan limana götürmek gemiyi kumsaldan kurtarmaz', () => {
+    const w = playWorld('2-5', [{ tick: 0, lonDeg: 100 }], 60);
+    expect(w.status).toBe('playing');
+    expect(w.ships[0]!.state).toBe('grounded');
+    expect(w.villagers.filter((v) => v.state === 'arrived').length).toBe(0);
+  });
+
+  it('ikisi aynı anda olmaz: Ay iki iş arasında (70°) bırakılırsa ikisi de bitmez', () => {
+    const w = playWorld('2-5', [{ tick: 0, lonDeg: 70 }], 90);
+    expect(w.status).toBe('playing');
+    expect(w.ships[0]!.state).not.toBe('docked');
+    expect(w.villagers.filter((v) => v.state === 'arrived').length).toBe(0);
+  });
+
+  it('ters sıra (önce gemi, sonra köylüler) işe yaramaz: aynı bölümü kazanır ama Ay bütçesini aşar, yıldız gider', () => {
+    // Ay önce gemiye (58°), limana (100°), sonra geçide (145°) gider: geçit en sonda açılır.
+    const reverse: MoonKeyframe[] = [
+      { tick: 0, lonDeg: 58 },
+      { tick: 300, lonDeg: 100 },
+      { tick: 420, lonDeg: 100 },
+      { tick: 600, lonDeg: 145 },
+    ];
+    const r = play('2-5', reverse, 120);
+    expect(r.status).toBe('won');
+    expect(r.moonTravelDeg).toBeGreaterThan(170);
+    expect(r.stars).toBe(0);
+  });
+});
+
+describe('Bölüm Ay bütçeleri', () => {
+  // Her yeni bölümün moonTravelMax yıldızı, en iyi çözüm script'inin Ay yolunun ≈ 1.25 katıdır.
+  it.each([
+    ['1-4', 163],
+    ['1-5', 162],
+    ['1-6', 120],
+    ['1-7', 124],
+    ['1-8', 260],
+    ['2-1', 90],
+    ['2-2', 91],
+    ['2-3', 132],
+    ['2-4', 94],
+    ['2-5', 135],
+  ])('%s bütçesi çözümün %i° yolunun 1.2–1.3 katı', (id, best) => {
+    const level = getLevel(id)!;
+    const star = level.goals.stars?.find((g) => g.type === 'moonTravelMax');
+    expect(star, `${id}: moonTravelMax yok`).toBeDefined();
+    const deg = (star as { deg: number }).deg;
+    expect(deg).toBeGreaterThanOrEqual(best * 1.2);
+    expect(deg).toBeLessThanOrEqual(best * 1.3);
   });
 });
