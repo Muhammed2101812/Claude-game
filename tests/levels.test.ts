@@ -477,9 +477,9 @@ describe('2-4 Sel Uyarısı', () => {
   // Alçak köy (taban 0.5, sel süresi 2 sn) yolun başında. Kısa yol Ay'ı köyün üstünden geçirir.
   // Uzun yol (öbür yönden, 94°) köye hiç su vermez.
   const careful: MoonKeyframe[] = [
-    { tick: 0, lonDeg: 92 },
-    { tick: 60, lonDeg: 92 },
-    { tick: 300, lonDeg: 186 },
+    { tick: 0, lonDeg: 78 },
+    { tick: 60, lonDeg: 78 },
+    { tick: 300, lonDeg: 172 },
   ];
 
   it('dikkatli çözüm köye hiç taşmadan kazanır ve iki yıldızı da alır', () => {
@@ -494,9 +494,9 @@ describe('2-4 Sel Uyarısı', () => {
     // 2 sn'de doğrudan kısa yoldan (86°) ve 4 sn'de rahat hızla
     for (const dragTicks of [120, 240]) {
       const careless: MoonKeyframe[] = [
-        { tick: 0, lonDeg: 92 },
-        { tick: 60, lonDeg: 92 },
-        { tick: 60 + dragTicks, lonDeg: 6 },
+        { tick: 0, lonDeg: 78 },
+        { tick: 60, lonDeg: 78 },
+        { tick: 60 + dragTicks, lonDeg: -8 },
       ];
       const w = playWorld('2-4', careless, 90);
       expect(w.status, `${dragTicks} tick`).toBe('lost');
@@ -505,7 +505,7 @@ describe('2-4 Sel Uyarısı', () => {
   });
 
   it('Ay’ı bir anda yola atmak köyü kaybettirmez ama sel yıldızı gider (su Ay’ı geç izler)', () => {
-    const r = play('2-4', [{ tick: 0, lonDeg: 6 }], 120);
+    const r = play('2-4', [{ tick: 0, lonDeg: -8 }], 120);
     expect(r.status).toBe('won');
     expect(r.stars).toBe(1);
   });
