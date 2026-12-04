@@ -248,10 +248,10 @@ export function createMoonVisual(
   const moonLight = new THREE.DirectionalLight(new THREE.Color(moonColorHex), 1.75);
   group.add(moonLight);
 
-  const ambientLight = new THREE.AmbientLight(0x9eb8de, 2.1);
+  const ambientLight = new THREE.AmbientLight(0x9eb8de, 0.6);
   group.add(ambientLight);
 
-  const hemiLight = new THREE.HemisphereLight(0xb5cbf0, 0x637da8, 1.55);
+  const hemiLight = new THREE.HemisphereLight(0xb5cbf0, 0x2a3c5c, 0.35);
   group.add(hemiLight);
 
   const worldPos = new THREE.Vector3(orbitRadius, 0, 0);

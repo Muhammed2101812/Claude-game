@@ -11,7 +11,7 @@ import { createPostPipeline } from '../render/post';
 import { GameRenderer } from '../render/renderer';
 import { createSkyDome } from '../render/sky/skyDome';
 import { DEFAULT_SHIP_TUNING, type ShipTuning } from '../sim/ship';
-import type { Vec3 } from '../sim/vec3';
+import { latLonToDir, type Vec3 } from '../sim/vec3';
 import { chooseLevel } from './levelSelect';
 import { createLevelSession, type LevelSession } from './session';
 
@@ -27,6 +27,8 @@ export interface GameHooks {
   loadLevel(id: string): void;
   restart(): void;
   setView(azimuth: number, elevation: number, distance: number): void;
+  /** Ekvatorda Ay hedefini (boylam, derece) bir sonraki tick'te verir; ışık ölçümü içindir. */
+  setMoonLon(lonDeg: number): void;
   levelId(): string;
   worldStatus(): string;
 }
@@ -372,6 +374,9 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       },
       restart: restartLevel,
       setView: (az, el, dist) => orbitCamera.setView(az, el, dist),
+      setMoonLon: (lonDeg) => {
+        pendingMoonTarget = latLonToDir(0, lonDeg);
+      },
       levelId: () => session.level.id,
       worldStatus: () => session.world.status,
     };
