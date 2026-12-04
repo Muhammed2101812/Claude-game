@@ -8,6 +8,7 @@ uniform float uTime;
 varying vec2 vLocal;
 varying float vParam;
 varying float vOpacity;
+varying float vInner;
 
 void main() {
   float r = length(vLocal);
@@ -25,6 +26,15 @@ void main() {
   float idleAlpha = ring * (0.5 + 0.45 * pulse) + (1.0 - smoothstep(0.0, 1.0, r)) * 0.12 * pulse;
   float dockedAlpha = ring * 0.95 + (1.0 - smoothstep(0.1, 1.0, r)) * 0.32;
   float alpha = mix(idleAlpha, dockedAlpha, vParam) * vOpacity;
+
+  // Gerçek yanaşma alanı görsel halkadan küçükse içte ince noktalı halka (geminin merkezi
+  // buraya girince yanaşır)
+  if (vInner < 0.97) {
+    float ang = atan(vLocal.y, vLocal.x);
+    float dash = step(0.0, sin(ang * 14.0));
+    float inner = (smoothstep(vInner - 0.05, vInner - 0.02, r) * (1.0 - smoothstep(vInner - 0.02, vInner + 0.01, r)));
+    alpha = max(alpha, inner * dash * 0.55 * vOpacity * (1.0 - vParam * 0.6));
+  }
   if (alpha < 0.01) discard;
 
   gl_FragColor = vec4(color * mix(1.0, 1.7, vParam), alpha);

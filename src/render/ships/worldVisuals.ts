@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import depthRingFrag from '../../shaders/depthRing.frag?raw';
+import beaconFrag from '../../shaders/beacon.frag?raw';
+import beaconVert from '../../shaders/beacon.vert?raw';
 import harborDiscFrag from '../../shaders/harborDisc.frag?raw';
+import harborDiscVert from '../../shaders/harborDisc.vert?raw';
 import markerVert from '../../shaders/marker.vert?raw';
 import shipFrag from '../../shaders/ship.frag?raw';
 import shipVert from '../../shaders/ship.vert?raw';
@@ -8,6 +11,7 @@ import { tideGradientInto, tideHeight } from '../../sim/tide';
 import type { World } from '../../sim/world';
 import { createWorldIcons, type WorldIcons } from '../../ui/worldIcons';
 import {
+  createBeaconGeometry,
   createDiscGeometry,
   createPierGeometry,
   createShipGeometry,
@@ -17,6 +21,7 @@ import {
   dangerOfMargin,
   GROUNDED_ROLL_RAD,
   harborSlotOffset,
+  harborVisualRadius,
   shortestAngleDelta,
   type SlotOffset,
 } from './shipPlacement';
@@ -24,14 +29,15 @@ import {
 /** Okyanus dalgacık sinüslerinin üstünde kalmak için işaretçilerin su yüzeyinden yüksekliği. */
 const MARKER_LIFT = 0.05;
 /** Derinlik halkasının dünya yarıçapı (gemi boyundan biraz büyük). */
-const RING_RADIUS = 1.05;
-/** Telefonda okunabilirlik için gemi modeli gerçek çarpışma boyunun üstünde büyütülür. */
-export const SHIP_SCALE = 1.35;
-
-/** Liman halkasının görsel yarıçapı (dünya birimi); çarpışma yarıçapından küçük olamaz. */
-export function harborVisualRadius(radiusRad: number, planetRadius: number): number {
-  return radiusRad * planetRadius;
-}
+const RING_RADIUS = 1.6;
+/**
+ * Telefonda okunabilirlik için gemi modeli gerçek çarpışma boyunun üstünde büyütülür
+ * (390 px genişlikte gemi ≥ 28 px). Yalnızca görsel; sim çarpışma yarıçapı değişmez.
+ */
+export const SHIP_SCALE = 2.2;
+/** Beacon (liman ışık sütunu) yüksekliği ve kalınlığı (dünya birimi). */
+const BEACON_HEIGHT = 7;
+const BEACON_WIDTH = 1.0;
 const PIER_ANGLE_BASE = -Math.PI / 2;
 const DOCK_FLASH_SECONDS = 1.3;
 
@@ -180,7 +186,7 @@ export function createWorldVisuals(world: World, options: WorldVisualsOptions): 
 
   // --- Liman daireleri ---
   const discMaterial = new THREE.ShaderMaterial({
-    vertexShader: markerVert,
+    vertexShader: harborDiscVert,
     fragmentShader: harborDiscFrag,
     uniforms: { uTime: timeUniform },
     transparent: true,
@@ -192,9 +198,27 @@ export function createWorldVisuals(world: World, options: WorldVisualsOptions): 
   const discGeometry = createDiscGeometry();
   const discFillAttr = addFloatAttribute(discGeometry, 'aParam', harborCount, 0);
   addFloatAttribute(discGeometry, 'aOpacity', harborCount, 1);
+  const discInnerAttr = addFloatAttribute(discGeometry, 'aInner', harborCount, 1);
   const discMesh = instanced(discGeometry, discMaterial, harborCount, 'harbor-discs');
   discMesh.renderOrder = 1;
   group.add(discMesh);
+
+  // --- Beacon: limandan gökyüzüne uzanan ince, soluk ışık sütunu (gezegen kenarında da bulunur) ---
+  const beaconMaterial = new THREE.ShaderMaterial({
+    vertexShader: beaconVert,
+    fragmentShader: beaconFrag,
+    uniforms: { uTime: timeUniform },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const beaconGeometry = createBeaconGeometry();
+  const beaconFillAttr = addFloatAttribute(beaconGeometry, 'aParam', harborCount, 0);
+  const beaconMesh = instanced(beaconGeometry, beaconMaterial, harborCount, 'harbor-beacons');
+  beaconMesh.renderOrder = 4;
+  group.add(beaconMesh);
+  const beaconScale = new THREE.Matrix4();
 
   const icons: WorldIcons = createWorldIcons({
     parent: options.iconParent,
@@ -314,10 +338,21 @@ export function createWorldVisuals(world: World, options: WorldVisualsOptions): 
       const surfaceRadius = R + tideH * tideScale;
       const discRadius = harborVisualRadius(harbor.radiusRad, R);
       discMesh.setMatrixAt(h, composeFrame(0, 0, 0, discRadius, surfaceRadius + MARKER_LIFT));
+      // Gerçek yanaşma yarıçapı görsel halkadan küçükse içte ince bir halka gösterilir
+      discInnerAttr.setX(h, Math.min(1, (harbor.radiusRad * R) / discRadius));
+
+      // Beacon: halkanın ortasında, yerel yukarı yönünde
+      beaconFillAttr.setX(h, harborFill[h]!);
+      beaconMesh.setMatrixAt(
+        h,
+        composeFrame(0, 0, 0, 1, surfaceRadius).multiply(
+          beaconScale.makeScale(BEACON_WIDTH, BEACON_HEIGHT, BEACON_WIDTH),
+        ),
+      );
 
       // İskele: dairenin kenarında, merkezden dışa doğru uzanır (harbor çerçevesinde yön hesabı)
       const pierHeading = PIER_ANGLE_BASE + h * 1.3;
-      const off = harbor.radiusRad * 1.1;
+      const off = (discRadius / R) * 1.1;
       s.fwd
         .copy(s.north)
         .multiplyScalar(Math.cos(pierHeading))
@@ -332,7 +367,10 @@ export function createWorldVisuals(world: World, options: WorldVisualsOptions): 
     }
     discMesh.instanceMatrix.needsUpdate = true;
     pierMesh.instanceMatrix.needsUpdate = true;
+    beaconMesh.instanceMatrix.needsUpdate = true;
     discFillAttr.needsUpdate = true;
+    discInnerAttr.needsUpdate = true;
+    beaconFillAttr.needsUpdate = true;
   };
 
   return {
@@ -380,7 +418,7 @@ export function createWorldVisuals(world: World, options: WorldVisualsOptions): 
               count += 1;
             }
           }
-          harborSlotOffset(rank, count, harbor.radiusRad, s.slot);
+          harborSlotOffset(rank, count, harborVisualRadius(harbor.radiusRad, R) / R, s.slot);
           tEast = s.slot.east;
           tNorth = s.slot.north;
         }
@@ -470,6 +508,9 @@ export function createWorldVisuals(world: World, options: WorldVisualsOptions): 
       pierGeometry.dispose();
       ringGeometry.dispose();
       discGeometry.dispose();
+      beaconGeometry.dispose();
+      beaconMaterial.dispose();
+      beaconMesh.dispose();
       litMaterial.dispose();
       ringMaterial.dispose();
       discMaterial.dispose();

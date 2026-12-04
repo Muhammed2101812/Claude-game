@@ -53,3 +53,14 @@ export function harborSlotOffset(
   out.north = Math.sin(angle) * r;
   return out;
 }
+
+/**
+ * Liman halkasının en küçük görsel yarıçapı (dünya birimi). 390 px genişlikte ≈13 px/birim olduğundan
+ * 1.7 birim ≈ 44 px çaplı halka verir (hedef ≥ 36 px). Çarpışma (yanaşma) yarıçapı değişmez.
+ */
+export const HARBOR_MIN_VISUAL_RADIUS = 1.7;
+
+/** Liman halkasının görsel yarıçapı (dünya birimi); gerçek yanaşma yarıçapından küçük olamaz. */
+export function harborVisualRadius(radiusRad: number, planetRadius: number): number {
+  return Math.max(radiusRad * planetRadius, HARBOR_MIN_VISUAL_RADIUS);
+}

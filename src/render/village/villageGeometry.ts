@@ -67,8 +67,3 @@ export function createFlatDisc(): THREE.BufferGeometry {
 export function createBillboardQuad(): THREE.BufferGeometry {
   return new THREE.PlaneGeometry(1, 1);
 }
-
-/** Işık sütunu: tabanı y=0, tepesi y=1 olan, tepesi hafif açılan açık silindir (ölçekle uzatılır). */
-export function createBeaconGeometry(): THREE.BufferGeometry {
-  return new THREE.CylinderGeometry(0.1, 0.05, 1, 8, 1, true).translate(0, 0.5, 0);
-}

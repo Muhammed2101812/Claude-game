@@ -124,3 +124,8 @@ export function createDiscGeometry(): THREE.BufferGeometry {
   g.rotateX(-Math.PI / 2);
   return g;
 }
+
+/** Işık sütunu: tabanı y=0, tepesi y=1 olan, tepesi hafif açılan açık silindir (ölçekle uzatılır). */
+export function createBeaconGeometry(): THREE.BufferGeometry {
+  return new THREE.CylinderGeometry(0.1, 0.05, 1, 8, 1, true).translate(0, 0.5, 0);
+}

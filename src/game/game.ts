@@ -19,7 +19,8 @@ import {
   VILLAGE_RING_RADIUS,
   VILLAGER_VISUAL_HEIGHT,
 } from '../render/village/villageVisuals';
-import { harborVisualRadius, SHIP_SCALE } from '../render/ships/worldVisuals';
+import { harborVisualRadius } from '../render/ships/shipPlacement';
+import { SHIP_SCALE } from '../render/ships/worldVisuals';
 import { SHIP_LENGTH } from '../render/ships/shipGeometry';
 import { latLonToDir, type Vec3 } from '../sim/vec3';
 import { createHud, type GoalCounter } from '../ui/hud';
@@ -32,6 +33,8 @@ const PLANET_RADIUS = 10;
 const MOON_ORBIT_RADIUS = 14;
 const MOON_RADIUS = 1.65;
 const MOON_HIT_RADIUS = MOON_RADIUS * 2.8;
+const FILL_LIGHT_COLOR = 0xb4c8ee;
+const FILL_LIGHT_INTENSITY = 0.75;
 
 /** `?hooks` ile açılan, duman testi ve bellek ölçümü için salt-okunur/teşhis kancaları. */
 export interface GameHooks {
@@ -58,6 +61,8 @@ export interface GameHooks {
   advance(ticks: number): void;
   /** Nesnelerin ekran konumu ve görsel boyutu (CSS px); okunabilirlik ölçümü içindir. */
   screenInfo(): ScreenInfo;
+  /** Yüzeydeki (enlem, boylam, arazi yüksekliği) noktasının ekran konumu (CSS px); ışık ölçümü içindir. */
+  groundScreenPos(latDeg: number, lonDeg: number, height: number): { x: number; y: number };
   /** Kalite kademesini değiştirir (test). */
   setQualityTier(tier: QualityTier): void;
 }
@@ -194,6 +199,11 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
   // Oturumlar arasında paylaşılan render kaynakları
   const sky = createSkyDome(quality, tuning.skyZenith, tuning.skyHorizon);
   scene.add(sky.mesh);
+
+  // Gece tarafı dolgu ışığı: kameradan gelen zayıf yönlü ışık; Ay'a dönük olmayan kara ve dekor
+  // (MeshStandardMaterial) siyaha düşmesin. Okyanus kendi gölgelendiricisiyle aydınlanır.
+  const fillLight = new THREE.DirectionalLight(FILL_LIGHT_COLOR, FILL_LIGHT_INTENSITY);
+  scene.add(fillLight);
 
   const moonVisual = createMoonVisual(MOON_ORBIT_RADIUS, MOON_RADIUS, tuning.moonColor);
   scene.add(moonVisual.group);
@@ -478,6 +488,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       const targetPreview = input.isDraggingMoon ? 1 : 0;
       previewAlpha += (targetPreview - previewAlpha) * Math.min(1, frameDt * 10);
 
+      fillLight.position.copy(orbitCamera.camera.position);
       sky.update(elapsedSec, moonVisual.renderDir);
       session.render({
         elapsedSec,
@@ -562,6 +573,15 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       setQualityTier: (tier) => {
         tuning.qualityTier = tier;
         applyQualityTier(tier);
+      },
+      groundScreenPos: (latDeg, lonDeg, height) => {
+        const d = latLonToDir(latDeg, lonDeg);
+        const p = new THREE.Vector3(d.x, d.y, d.z).multiplyScalar(
+          PLANET_RADIUS + height * tuning.tideScale,
+        );
+        orbitCamera.camera.updateMatrixWorld();
+        p.project(orbitCamera.camera);
+        return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
       },
       screenInfo: () => {
         const cam = orbitCamera.camera;

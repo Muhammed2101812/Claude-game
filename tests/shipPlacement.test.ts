@@ -3,6 +3,8 @@ import {
   dangerOfMargin,
   DEPTH_WARN_MARGIN,
   harborSlotOffset,
+  HARBOR_MIN_VISUAL_RADIUS,
+  harborVisualRadius,
   shortestAngleDelta,
   type SlotOffset,
 } from '../src/render/ships/shipPlacement';
@@ -55,5 +57,19 @@ describe('harborSlotOffset', () => {
         }
       }
     }
+  });
+});
+
+describe('harborVisualRadius (G4b okunabilirlik)', () => {
+  const R = 10;
+  it('küçük limanın görsel halkası en küçük okunabilir yarıçapa büyütülür', () => {
+    expect(harborVisualRadius((4 * Math.PI) / 180, R)).toBe(HARBOR_MIN_VISUAL_RADIUS);
+  });
+  it('büyük liman gerçek yarıçapında kalır (görsel, çarpışmadan küçük olamaz)', () => {
+    const rad = (14 * Math.PI) / 180;
+    expect(harborVisualRadius(rad, R)).toBeCloseTo(rad * R, 9);
+  });
+  it('en küçük yarıçap ~13 px/birimde ≥ 36 px halka çapı verir', () => {
+    expect(2 * HARBOR_MIN_VISUAL_RADIUS * 12.5).toBeGreaterThanOrEqual(36);
   });
 });
