@@ -82,7 +82,7 @@ Faz 6  Yayın ve dağıtım     ▓▓
 - [x] Başarısızlık akışı ve anında yeniden başlama
 - [x] **Bölüm editörü** (`?editor`)
 - [x] Instanced dekor: evler (pencere ışıklı), ağaçlar, kayalar
-- [ ] Bölüm 1'in tamamı (8) + Bölüm 2'nin ilk 5'i
+- [x] Bölüm 1'in tamamı (8) + Bölüm 2'nin ilk 5'i
 
 **Kabul kriterleri**
 - 13 bölüm oynanabilir; her biri editörde üretildi.
