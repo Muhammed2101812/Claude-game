@@ -13,7 +13,8 @@
  *   - geçersiz ?level= 1-1 açıyor ve konsola uyarı düşüyor
  *   - localStorage erişimi hata verirken oyun çalışıyor
  *   - 20 yeniden başlatma ve 20 bölüm yüklemesi sonrası renderer.info.memory büyümüyor
- *   - draw call sayısı bütçede, yüksek kalitede üçgen sayısı < 200k
+ *   - draw call sayısı bütçede (F4.1 efektleri dahil), yüksek kalitede üçgen sayısı < 200k
+ *   - 1-1 gerçek sürüklemesinden sonra ses motoru kurulu, ses ayarları kapatılıp açılabiliyor
  *   - dev-koy köylü bölümü: köylüler yürüyüp varıyor (HUD sayacı), inciye gerçek dokunuşla toplanıyor,
  *     köy sular altında kalınca kayıp kartı açılıyor, "Tekrar dene" anında sıfırlıyor, Ay sürüklemesi
  *     kart açıkken kapalı, tekrarlı kayıp/yeniden deneme sonrası bellek büyümüyor
@@ -37,6 +38,12 @@ const VIEWPORT = { width: 390, height: 844 };
  */
 const MAX_DRAW_CALLS = 14;
 const MAX_DRAW_CALLS_VILLAGE = 22;
+/**
+ * F4.1: biyolüminesans parçacıkları +1, kayan yıldız +1 (aktifken); deniz feneri olan bölümlerde
+ * kule + lamba/huzme +2 daha. Toplam artış en çok 4.
+ */
+const FX_DRAW_CALLS = 2;
+const LIGHTHOUSE_DRAW_CALLS = 2;
 const MAX_TRIANGLES = 200_000;
 
 /** Editör kodu prod paketine girmemeli (kaynak ve sourcemap dahil); ayırt edici dizgeler. */
@@ -146,6 +153,7 @@ const STARS = {
   '2-5': 1,
 };
 const VILLAGE_LEVELS = new Set(['2-1', '2-2', '2-3', '2-4', '2-5']);
+const LIGHTHOUSE_LEVELS = new Set(['1-8']);
 /** Oyun sırası: tests/levelSelect.test.ts ile aynı. */
 const LEVEL_ORDER = [
   '1-1',
@@ -289,7 +297,10 @@ async function main() {
         check((await hook(p, 'levelId')) === id, `${id}: yanlış bölüm açık`);
         await shot(p, `${id}-start`);
         const calls = await hook(p, 'sceneDrawCalls');
-        const limit = VILLAGE_LEVELS.has(id) ? MAX_DRAW_CALLS_VILLAGE : MAX_DRAW_CALLS;
+        const limit =
+          (VILLAGE_LEVELS.has(id) ? MAX_DRAW_CALLS_VILLAGE : MAX_DRAW_CALLS) +
+          FX_DRAW_CALLS +
+          (LIGHTHOUSE_LEVELS.has(id) ? LIGHTHOUSE_DRAW_CALLS : 0);
         log(`  draw call (sahne geçişi): ${calls}`);
         check(calls <= limit, `${id}: draw call ${calls} > ${limit}`);
 
@@ -362,6 +373,16 @@ async function main() {
           }),
         `${id}: tüm hedef göstergeleri tam olmalı, bulunan: ${pills.join(',')}`,
       );
+      if (id === '1-1') {
+        // Gerçek sürükleme ilk dokunuşta ses bağlamını kurmuş olmalı (iOS kuralı); kapatma çalışır
+        const a = await hook(page, 'audioState');
+        check(a.available, '1-1: ses bağlamı kurulamadı');
+        await hook(page, 'setAudio', false, false);
+        const off = await hook(page, 'audioState');
+        check(!off.music && !off.sfx, '1-1: ses ayarları kapatılamadı');
+        await hook(page, 'setAudio', true, true);
+        await hook(page, 'triggerShootingStar');
+      }
       const stars = await page.locator('.win-star.is-earned').count();
       check(stars === STARS[id], `${id}: ${STARS[id]} yıldız beklenir, bulunan: ${stars}`);
       check((await page.locator('.win-star').count()) === 3, `${id}: üç yıldız yuvası görünmeli`);
@@ -529,8 +550,8 @@ async function main() {
       const calls = await hook(p, 'sceneDrawCalls');
       log(`  draw call (sahne geçişi): ${calls}`);
       check(
-        calls <= MAX_DRAW_CALLS_VILLAGE,
-        `dev-koy: draw call ${calls} > ${MAX_DRAW_CALLS_VILLAGE}`,
+        calls <= MAX_DRAW_CALLS_VILLAGE + FX_DRAW_CALLS,
+        `dev-koy: draw call ${calls} > ${MAX_DRAW_CALLS_VILLAGE + FX_DRAW_CALLS}`,
       );
       // Köylüler Ay uzaktayken (başlangıç boylamı 140) yürüyüp varır
       await hook(p, 'advance', 120);

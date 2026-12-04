@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PrototypeTuningState } from '../core/debug';
 import { createAudioEngine } from '../core/audio';
+import { createSfx } from '../core/sfx';
 import { createSoundscape } from '../core/soundscape';
 import { createInputController } from '../core/input';
 import { createGameLoop } from '../core/loop';
@@ -27,7 +28,7 @@ import { SHIP_SCALE } from '../render/ships/worldVisuals';
 import { SHIP_LENGTH } from '../render/ships/shipGeometry';
 import { latLonToDir, type Vec3 } from '../sim/vec3';
 import { createHud, type GoalCounter } from '../ui/hud';
-import { tideActivity } from './audioDirector';
+import { createAudioDirector, tideActivity } from './audioDirector';
 import { chooseLevel, nextLevelOf } from './levelSelect';
 import { createProgress } from './progress';
 import { buildStarSlots } from './starSlots';
@@ -250,6 +251,8 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   // --- Ses: tek AudioContext, ilk dokunuşta kurulur (iOS); sim'den yalnızca okur ---
   const audio = createAudioEngine();
   const soundscape = createSoundscape(audio);
+  const sfx = createSfx(audio);
+  const audioDirector = createAudioDirector((event) => sfx.play(event));
 
   // --- HUD ve ilerleme ---
   const progress = createProgress();
@@ -341,6 +344,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     session?.dispose();
     session = buildSession(level);
     soundscape.setChapter(level.chapter);
+    audioDirector.reset(session.world);
     scene.add(session.group);
     session.setDepthRingsVisible(showDepthRings);
     pendingMoonTarget = null;
@@ -351,6 +355,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
 
   const restartLevel = (): void => {
     session.restart();
+    audioDirector.reset(session.world);
     pendingMoonTarget = null;
     resetHud();
   };
@@ -383,6 +388,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
         if (!hud.isWinVisible && session.world.status !== 'lost') pendingMoonTarget = dir;
       },
       onMoonDragChange: (dragging) => {
+        sfx.play(dragging ? 'moonGrab' : 'moonRelease');
         if (dragging && !hasDraggedMoon) {
           hasDraggedMoon = true;
           hud.setHint(false);
@@ -501,6 +507,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       pendingMoonTarget = null;
       session.tick(dt, target, pendingCollect);
       pendingCollect.length = 0;
+      audioDirector.observe(session.world);
       updateGoalCounter();
       const world = session.world;
       if (world.status === 'won' && !hud.isWinVisible) onWon();
