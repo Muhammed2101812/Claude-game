@@ -27,7 +27,21 @@ export interface ReefStamp {
   readonly softness?: number;
 }
 
-export type TerrainStamp = IslandStamp | ReefStamp;
+export interface SandbarStamp {
+  readonly type: 'sandbar';
+  /** [latDeg, lonDeg] – büyük çember yayının başlangıcı */
+  readonly from: readonly [number, number];
+  /** [latDeg, lonDeg] – büyük çember yayının sonu */
+  readonly to: readonly [number, number];
+  /** Kum dilinin açısal genişliği (derece, tam genişlik) */
+  readonly width: number;
+  /** Deniz seviyesine göre hedef yükseklik (gelgit genliği biriminde) */
+  readonly height: number;
+  /** Kenar yumuşaklığı [0.05, 1] */
+  readonly softness?: number;
+}
+
+export type TerrainStamp = IslandStamp | ReefStamp | SandbarStamp;
 
 export interface TerrainConfig {
   readonly seed: number;
@@ -128,7 +142,9 @@ export function createTerrainSampler(config: TerrainConfig): TerrainHeightFn {
   const noise3 = createNoise3D(config.seed);
   const { depth, noiseAmp, noiseFreq } = config.seabed;
 
-  const prepared: PreparedStamp[] = config.stamps.map((stamp) => ({
+  // TODO(F2.1-G2): kum dili damgası bir sonraki commit'te eklenir.
+  const radial = config.stamps.filter((s): s is IslandStamp | ReefStamp => s.type !== 'sandbar');
+  const prepared: PreparedStamp[] = radial.map((stamp) => ({
     center: latLonToDir(stamp.at[0], stamp.at[1]),
     radiusRad: Math.max(0.01, stamp.radius * DEG_TO_RAD),
     height: stamp.height,
