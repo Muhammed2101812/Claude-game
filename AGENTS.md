@@ -71,8 +71,8 @@ These span several modules and are easy to break:
 - **Lagged water vs. direct moon visual**: the moon mesh follows the player's *target* direction directly. The water, ships and everything else gameplay-related use the *lagged* direction from the critically damped spring in `sim/bodies.ts`. The only gameplay-side exception is the water-level preview contour, which deliberately uses the target direction (`uTargetBodies`).
 - **Height units**: terrain and tide heights are in units of tide amplitude relative to sea level. Rendering multiplies both by the same `tideScale`; the land mesh and ocean uniform must always be updated together.
 - **Terrain has a single source**: `terrainHeight(p)` (`sim/terrain.ts`), built from level stamps. It is baked into the land mesh vertices and into an equirectangular `R16F` HalfFloat texture that the ocean shader samples for depth. Don't switch to 32-bit float: linear filtering of 32-bit float textures isn't guaranteed on mobile.
-- **Levels** (from Phase 2) are JSON in `src/levels/data/`. Positions are `[lat, lon]` in degrees, and files are validated against `src/levels/schema.ts`.
-- `src/editor/` is dev-only (`?editor`) and must not end up in the production bundle.
+- **Levels** (from Phase 2) are JSON in `src/levels/data/`. Positions are `[lat, lon]` in degrees, and files are validated against `src/levels/schema.ts`. `src/levels/dev/` holds dev/test levels (e.g. `dev-koy`): reachable with `?level=<id>`, but not part of the player-facing level order.
+- `src/editor/` is dev-only (`?editor`, `npm run dev`) and must not end up in the production bundle. `main.ts` loads it with a dynamic import behind `import.meta.env.DEV`; `npm run smoke` greps `dist/` for editor strings. The game only exposes the small `GameHost` interface to it.
 
 ## Mobile constraints
 

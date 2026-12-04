@@ -76,12 +76,12 @@ Faz 6  Yayın ve dağıtım     ▓▓
 
 **Görevler**
 - [x] Yol ağı + köylü sistemi (geçilebilirlik, BFS rota, geri kaçma)
-- [ ] Köy ve sel sayacı (dünya üzerinde halka göstergesi) — sim tamam (F3.1), halka render'ı F3.2
-- [x] Toplanabilirler (inci) ve yıldız hedefleri (sim; dokunarak toplama girdisi ve render F3.2)
+- [x] Köy ve sel sayacı (dünya üzerinde halka göstergesi)
+- [x] Toplanabilirler (inci) ve yıldız hedefleri
 - [x] Ay hareket bütçesi takibi
-- [ ] Başarısızlık akışı ve anında yeniden başlama
-- [ ] **Bölüm editörü** (`?editor`)
-- [ ] Instanced dekor: evler (pencere ışıklı), ağaçlar, kayalar
+- [x] Başarısızlık akışı ve anında yeniden başlama
+- [x] **Bölüm editörü** (`?editor`)
+- [x] Instanced dekor: evler (pencere ışıklı), ağaçlar, kayalar
 - [ ] Bölüm 1'in tamamı (8) + Bölüm 2'nin ilk 5'i
 
 **Kabul kriterleri**
