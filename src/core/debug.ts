@@ -1,5 +1,19 @@
 import GUI from 'lil-gui';
 import type { QualityTier } from './quality';
+import type { DriftModel } from '../sim/ship';
+
+/** Canlı değiştirilebilir gemi fiziği (World.tuning ile aynı nesne paylaşılır). */
+export interface ShipTuningState {
+  model: DriftModel;
+  kDrift: number;
+  kDamp: number;
+  maxSpeed: number;
+}
+
+/** Gemi klasörünün görsel anahtarları. */
+export interface ShipDebugState {
+  showDepthRings: boolean;
+}
 
 export interface PrototypeTuningState {
   amp: number;
@@ -28,6 +42,7 @@ export interface DebugGuiHandlers {
   onQualityTierChange: (tier: QualityTier) => void;
   onColorsChange: (state: PrototypeTuningState) => void;
   onResetCamera: () => void;
+  onShowDepthRingsChange: (show: boolean) => void;
 }
 
 /**
@@ -37,6 +52,7 @@ export interface DebugGuiHandlers {
 export function createDebugGui(
   state: PrototypeTuningState,
   handlers: DebugGuiHandlers,
+  ship: { tuning: ShipTuningState; visual: ShipDebugState },
 ): { gui: GUI; dispose(): void } {
   const gui = new GUI({ title: 'Ayarlar', width: 256 });
   gui.close();
@@ -104,6 +120,17 @@ export function createDebugGui(
     .name('Bloom')
     .onChange((v: number) => handlers.onBloomIntensityChange(v));
   renderFolder.add({ reset: handlers.onResetCamera }, 'reset').name('Kamerayı Sıfırla');
+
+  // Gemi: sürüklenme modelleri canlı karşılaştırılır; değişiklikler yeniden başlatma gerektirmez.
+  const shipFolder = gui.addFolder('Gemi');
+  shipFolder.add(ship.tuning, 'model', ['gradient', 'current']).name('Sürüklenme Modeli');
+  shipFolder.add(ship.tuning, 'kDrift', 0.05, 2.0, 0.05).name('kDrift (itme)');
+  shipFolder.add(ship.tuning, 'kDamp', 0.5, 6.0, 0.1).name('kDamp (sönüm)');
+  shipFolder.add(ship.tuning, 'maxSpeed', 0.1, 1.5, 0.05).name('Azami Hız (rad/s)');
+  shipFolder
+    .add(ship.visual, 'showDepthRings')
+    .name('Derinlik Halkalarını Göster')
+    .onChange((v: boolean) => handlers.onShowDepthRingsChange(v));
 
   return {
     gui,

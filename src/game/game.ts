@@ -114,6 +114,9 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
     ...DEFAULT_SHIP_TUNING,
   };
 
+  const shipVisual = { showDepthRings: true };
+  let showDepthRings = true;
+
   const quality = getQualityPreset(tuning.qualityTier);
   let gameRenderer: GameRenderer;
 
@@ -228,6 +231,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
     session?.dispose();
     session = buildSession(level);
     scene.add(session.group);
+    session.setDepthRingsVisible(showDepthRings);
     pendingMoonTarget = null;
     elapsedSec = 0;
     orbitCamera.reset();
@@ -298,43 +302,51 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
     };
 
     void import('../core/debug').then(({ createDebugGui }) => {
-      createDebugGui(tuning, {
-        onAmpChange: (amp) => {
-          for (const body of session.world.bodies) body.targetAmp = amp;
+      createDebugGui(
+        tuning,
+        {
+          onAmpChange: (amp) => {
+            for (const body of session.world.bodies) body.targetAmp = amp;
+          },
+          onTideScaleChange: (scale) => {
+            session.setTideScale(scale);
+          },
+          onResponseChange: (response) => {
+            for (const body of session.world.bodies) body.response = response;
+          },
+          onDepthFalloffChange: (falloff) => {
+            session.ocean.setDepthFalloff(falloff);
+          },
+          onBiolumIntensityChange: (intensity) => {
+            session.ocean.setBiolumIntensity(intensity);
+          },
+          onBloomIntensityChange: (intensity) => {
+            post.setBloomIntensity(intensity);
+          },
+          onQualityTierChange: applyQualityTier,
+          onColorsChange: (state) => {
+            scene.background = new THREE.Color(state.skyZenith);
+            sky.setColors(state.skyZenith, state.skyHorizon);
+            moonVisual.setColor(state.moonColor);
+            session.ocean.setPalette({
+              deepColor: state.deepColor,
+              shallowColor: state.shallowColor,
+              foamColor: state.foamColor,
+              biolumColor: state.biolumColor,
+              skyHorizonColor: state.skyHorizon,
+              moonColor: state.moonColor,
+            });
+          },
+          onResetCamera: () => {
+            orbitCamera.reset();
+          },
+          onShowDepthRingsChange: (show) => {
+            showDepthRings = show;
+            session.setDepthRingsVisible(show);
+          },
         },
-        onTideScaleChange: (scale) => {
-          session.setTideScale(scale);
-        },
-        onResponseChange: (response) => {
-          for (const body of session.world.bodies) body.response = response;
-        },
-        onDepthFalloffChange: (falloff) => {
-          session.ocean.setDepthFalloff(falloff);
-        },
-        onBiolumIntensityChange: (intensity) => {
-          session.ocean.setBiolumIntensity(intensity);
-        },
-        onBloomIntensityChange: (intensity) => {
-          post.setBloomIntensity(intensity);
-        },
-        onQualityTierChange: applyQualityTier,
-        onColorsChange: (state) => {
-          scene.background = new THREE.Color(state.skyZenith);
-          sky.setColors(state.skyZenith, state.skyHorizon);
-          moonVisual.setColor(state.moonColor);
-          session.ocean.setPalette({
-            deepColor: state.deepColor,
-            shallowColor: state.shallowColor,
-            foamColor: state.foamColor,
-            biolumColor: state.biolumColor,
-            skyHorizonColor: state.skyHorizon,
-            moonColor: state.moonColor,
-          });
-        },
-        onResetCamera: () => {
-          orbitCamera.reset();
-        },
-      });
+        { tuning: shipTuning, visual: shipVisual },
+      );
     });
   }
 

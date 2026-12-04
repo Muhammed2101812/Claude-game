@@ -71,6 +71,7 @@ export interface WorldVisuals {
   readonly group: THREE.Group;
   /** Sim tick'inden hemen önce çağrılır: interpolasyon için önceki konumları saklar. */
   beforeTick(world: World): void;
+  setDepthRingsVisible(visible: boolean): void;
   /** Başlangıç durumuna döner (yeniden başlatma). */
   reset(world: World): void;
   update(
@@ -340,6 +341,9 @@ export function createWorldVisuals(world: World, options: WorldVisualsOptions): 
       }
     },
     reset,
+    setDepthRingsVisible(visible: boolean): void {
+      ringMesh.visible = visible;
+    },
     update(w, alpha, frameDt, elapsedSec, tideScale, moonDir, camera): void {
       timeUniform.value = elapsedSec;
       moonUniform.value.copy(moonDir);

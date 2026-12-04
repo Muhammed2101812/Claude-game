@@ -68,3 +68,24 @@ describe('moonTravelDeg', () => {
     expect(world.moonTravelDeg).toBeCloseTo(90, 6);
   });
 });
+
+describe('canlı gemi ayarı (lil-gui Gemi klasörü)', () => {
+  it('paylaşılan tuning nesnesi değişince model yeniden başlatmadan etkili olur', () => {
+    const level = makeLevel({ ships: [{ at: [5, 20], draft: 0.6 }] });
+    const run = (switchAt: number | null) => {
+      const tuning = { model: 'gradient' as const, kDrift: 0.5, kDamp: 2.5, maxSpeed: 0.5 } as {
+        model: 'gradient' | 'current';
+        kDrift: number;
+        kDamp: number;
+        maxSpeed: number;
+      };
+      const world = createWorld(level, terrainOf(level), tuning);
+      for (let i = 0; i < 300; i += 1) {
+        if (switchAt !== null && i === switchAt) tuning.model = 'current';
+        tickWorld(world, { moonTargets: [i === 0 ? latLonToDir(0, 60) : null] }, DT);
+      }
+      return hashWorld(world);
+    };
+    expect(run(100)).not.toBe(run(null));
+  });
+});

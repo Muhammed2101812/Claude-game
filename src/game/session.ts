@@ -50,6 +50,7 @@ export interface LevelSession {
   /** Aynı bölümü baştan başlatır; arazi ve okyanus kaynakları korunur, sim sıfırlanır. */
   restart(): void;
   setTideScale(scale: number): void;
+  setDepthRingsVisible(visible: boolean): void;
   setQuality(quality: QualityPreset): void;
   dispose(): void;
 }
@@ -116,6 +117,9 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
     restart(): void {
       world = createWorld(level, terrain, options.shipTuning);
       visuals.reset(world);
+    },
+    setDepthRingsVisible(visible: boolean): void {
+      visuals.setDepthRingsVisible(visible);
     },
     setTideScale(scale: number): void {
       tideScale = scale;
