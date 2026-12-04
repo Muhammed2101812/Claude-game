@@ -56,11 +56,11 @@ Faz 6  Yayın ve dağıtım     ▓▓
 ## Faz 2 – İlk Oynanabilir Bölüm (~1 hafta)
 
 **Görevler**
-- [ ] Level JSON şeması + yükleyici + doğrulama
-- [ ] Damga tabanlı arazi üretimi (ada, resif, kum dili)
-- [ ] Sabit adımlı simülasyon döngüsü, `world.ts`
-- [ ] Gemi sistemi: sürüklenme, derinlik kontrolü, karaya oturma, kıyıdan kayma
-- [ ] Liman ve `shipsDocked` hedefi
+- [x] Level JSON şeması + yükleyici + doğrulama
+- [x] Damga tabanlı arazi üretimi (ada, resif, kum dili)
+- [x] Sabit adımlı simülasyon döngüsü, `world.ts`
+- [x] Gemi sistemi: sürüklenme, derinlik kontrolü, karaya oturma, kıyıdan kayma
+- [x] Liman ve `shipsDocked` hedefi
 - [ ] Minimal HUD: hedef göstergesi, yeniden başlat
 - [ ] Su seviyesi önizleme konturu
 - [ ] Bölüm 1-1, 1-2, 1-3
