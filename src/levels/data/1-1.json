@@ -1,0 +1,19 @@
+{
+  "id": "1-1",
+  "name": "Uyanış",
+  "chapter": 1,
+  "planet": {
+    "radius": 10,
+    "seed": 1337,
+    "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
+  },
+  "terrain": [],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": 25, "response": 2.6 }],
+  "ships": [{ "at": [3, 25], "draft": 0.5 }],
+  "harbors": [{ "at": [-2, 95], "radius": 5 }],
+  "goals": {
+    "primary": [{ "type": "shipsDocked", "count": 1 }],
+    "stars": [{ "type": "moonTravelMax", "deg": 120 }]
+  },
+  "tutorial": "drag-moon"
+}
