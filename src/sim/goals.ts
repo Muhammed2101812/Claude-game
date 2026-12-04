@@ -16,7 +16,8 @@ export interface GoalsState {
 
 /** Değerlendirilen hedef türleri. */
 export function isGoalSupported(goal: LevelGoal): boolean {
-  return goal.type !== 'villagersArrived'; // villagersArrived: G5'te bağlanır
+  void goal; // Faz 3 sonrası tüm hedef türleri değerlendirilir
+  return true;
 }
 
 function toProgress(goal: LevelGoal): GoalProgress {
@@ -36,6 +37,7 @@ export interface GoalContext {
   readonly moonTravelDeg: number;
   /** Bölüm boyunca herhangi bir köyün ulaştığı en yüksek sel sayacı. */
   readonly peakFlood: number;
+  readonly villagers: readonly { readonly state: string }[];
   readonly collectibles: readonly { readonly id: string; readonly collected: boolean }[];
 }
 
@@ -58,8 +60,13 @@ function isMet(goal: LevelGoal, ctx: GoalContext): boolean {
       }
       return false;
     }
-    default:
-      return false; // villagersArrived: sonraki görev
+    case 'villagersArrived': {
+      let arrived = 0;
+      for (const v of ctx.villagers) {
+        if (v.state === 'arrived') arrived += 1;
+      }
+      return arrived >= goal.count;
+    }
   }
 }
 

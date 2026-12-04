@@ -47,6 +47,65 @@ describe('world determinizmi', () => {
   });
 });
 
+/** Köylü, köy, yol ağı ve inci içeren bölüm (determinizm için). */
+function newVillagerWorld() {
+  const level = makeLevel({
+    ships: [{ at: [0, 20], draft: 0.6 }],
+    terrain: [
+      { type: 'island', at: [0, 0], radius: 5, height: 1.5 },
+      { type: 'island', at: [0, 70], radius: 5, height: 1.5 },
+      { type: 'sandbar', from: [0, 0], to: [0, 70], width: 6, height: 0.2, softness: 0.3 },
+      { type: 'reef', at: [45, 0], radius: 6, height: 0.3, softness: 0.5 },
+    ],
+    bodies: [{ kind: 'moon', amp: 1, orbit: 'equatorial', start: 125, response: 2.8 }],
+    villages: [{ at: [0, 0], base: 0.9, floodTime: 6 }],
+    paths: {
+      nodes: [
+        [0, 0],
+        [0, 35],
+        [0, 70],
+      ],
+      edges: [
+        [0, 1],
+        [1, 2],
+      ],
+    },
+    villagers: [{ from: 0, to: 2, count: 4 }],
+    collectibles: [{ type: 'pearl', at: [45, 0] }],
+    goals: { primary: [{ type: 'villagersArrived', count: 4 }], stars: [{ type: 'noFlood' }] },
+  });
+  return createWorld(level, terrainOf(level));
+}
+
+describe('köylülü bölümün determinizmi', () => {
+  it('aynı girdi kaydı (1500 tick, rastgele Ay + toplama istekleri) → birebir aynı hash', () => {
+    const rng = createRng(7);
+    const inputs: WorldInput[] = recordInputs(99, 1500).map((i) => ({
+      ...i,
+      collect: rng.next() < 0.05 ? ['pearl'] : [],
+    }));
+    const a = newVillagerWorld();
+    const b = newVillagerWorld();
+    for (const input of inputs) tickWorld(a, input, DT);
+    for (const input of inputs) tickWorld(b, input, DT);
+    expect(hashWorld(a)).toBe(hashWorld(b));
+    // Hash köylü ve köy durumunu gerçekten kapsıyor
+    expect(hashWorld(a)).toContain('vr:');
+    expect(hashWorld(a)).toContain('v:');
+    expect(hashWorld(a)).toContain('c:pearl');
+  });
+
+  it('köylü durumu farklıysa hash farklıdır', () => {
+    const a = newVillagerWorld();
+    const b = newVillagerWorld();
+    for (let i = 0; i < 300; i += 1) tickWorld(a, { moonTargets: [null] }, DT);
+    for (let i = 0; i < 300; i += 1) {
+      tickWorld(b, { moonTargets: [i === 0 ? latLonToDir(0, 35) : null] }, DT);
+    }
+    expect(hashWorld(a)).not.toBe(hashWorld(b));
+  });
+});
+
 describe('moonTravelDeg', () => {
   it('hedefi 0°→90°→0° sürükleyen girdide ≈ 180', () => {
     const world = newWorld();

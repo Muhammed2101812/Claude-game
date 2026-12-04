@@ -3,9 +3,11 @@ import { type CelestialBody, createMoonBody, setBodyTarget, stepBodies } from '.
 import { allPrimaryMet, countStars, createGoals, evaluateGoals, type GoalsState } from './goals';
 import { type Collectible, createCollectible, stepCollectibles } from './collectibles';
 import { createVillage, maxPeakFlood, stepFloods, type Village } from './flood';
+import { createPathNetwork, type PathNetwork } from './paths';
 import { createHarbor, type Harbor, stepHarbors } from './harbor';
 import { createShip, stepShips, DEFAULT_SHIP_TUNING, type Ship, type ShipTuning } from './ship';
 import type { TerrainHeightFn } from './terrain';
+import { createVillagers, stepVillagers, type Villager } from './villager';
 import { cross, dot, length, type Vec3 } from './vec3';
 
 export type WorldStatus = 'playing' | 'won' | 'lost';
@@ -22,6 +24,9 @@ export interface World {
   readonly bodies: CelestialBody[];
   readonly ships: Ship[];
   readonly harbors: readonly Harbor[];
+  /** Yol ağı (yoksa boş) ve köylüler. */
+  readonly paths: PathNetwork;
+  readonly villagers: Villager[];
   readonly villages: Village[];
   readonly collectibles: Collectible[];
   /** Bölüm boyunca herhangi bir köyün ulaştığı en yüksek sel sayacı (`noFlood`). */
@@ -56,6 +61,7 @@ export function createWorld(
   terrain: TerrainHeightFn,
   tuning: ShipTuning = DEFAULT_SHIP_TUNING,
 ): World {
+  const paths = createPathNetwork(level.paths, terrain);
   return {
     tick: 0,
     bodies: level.bodies.map((b, i) =>
@@ -69,6 +75,8 @@ export function createWorld(
     ),
     ships: level.ships.map(createShip),
     harbors: level.harbors.map(createHarbor),
+    paths,
+    villagers: createVillagers(level.villagers, paths),
     villages: (level.villages ?? []).map(createVillage),
     collectibles: (level.collectibles ?? []).map((c) => createCollectible(c, terrain)),
     peakFlood: 0,
@@ -96,9 +104,10 @@ function angleBetween(a: Vec3, b: Vec3): number {
  *   2. cisimler – `stepBodies` (gecikmeli yön/genlik)
  *   3. gemiler  – `stepShips`
  *   4. limanlar – `stepHarbors`
- *   5. sel      – `stepFloods` → kaybetme (yalnızca oyun sürerken)
- *   6. toplanabilirler – `stepCollectibles` (girdideki `collect` istekleri)
- *   7. hedefler – `evaluateGoals` → kazanma
+ *   5. köylüler – `stepVillagers` (yol ağı, rota, yürüme/geri kaçma)
+ *   6. sel      – `stepFloods` → kaybetme (yalnızca oyun sürerken)
+ *   7. toplanabilirler – `stepCollectibles` (girdideki `collect` istekleri)
+ *   8. hedefler – `evaluateGoals` → kazanma (kaybetme aynı tick'te öncelikli)
  * `tick` sayacı fonksiyonun başında artar.
  * Kazanıldıktan sonra fizik sürer (animasyon için) ama hedefler ve sonuç dondurulmuştur.
  */
@@ -125,7 +134,10 @@ export function tickWorld(world: World, input: WorldInput, dt: number): void {
   // 4. Limanlar (yanaşma ve merkeze çekilme)
   stepHarbors(world.ships, world.harbors, dt);
 
-  // 5. Sel: sayaç dolan köy kaybedilir; sonuç dondurulur (kaybetme kazanmaya göre öncelikli)
+  // 5. Köylüler (sonuç dondurulduktan sonra da animasyon için sürer)
+  stepVillagers(world.villagers, world.paths, world.bodies, world.terrain, dt);
+
+  // 6. Sel: sayaç dolan köy kaybedilir; sonuç dondurulur (kaybetme kazanmaya göre öncelikli)
   if (world.status === 'playing') {
     const lost = stepFloods(world.villages, world.bodies, dt);
     world.peakFlood = maxPeakFlood(world.villages);
@@ -136,12 +148,12 @@ export function tickWorld(world: World, input: WorldInput, dt: number): void {
     }
   }
 
-  // 6. Toplanabilirler (sonuç dondurulduktan sonra toplama yok)
+  // 7. Toplanabilirler (sonuç dondurulduktan sonra toplama yok)
   if (world.status === 'playing') {
     stepCollectibles(world.collectibles, world.bodies, input.collect);
   }
 
-  // 7. Hedefler: kazanıldığı tick'te sonuç dondurulur
+  // 8. Hedefler: kazanıldığı tick'te sonuç dondurulur
   if (world.status === 'playing') {
     evaluateGoals(world.goals, world);
     if (allPrimaryMet(world.goals)) {
@@ -173,6 +185,11 @@ export function hashWorld(world: World): string {
   }
   for (const s of world.ships) {
     parts.push(`s:${fv(s.pos)}|${fv(s.vel)}|${f(s.heading)}|${s.state}|${s.dockedAt}`);
+  }
+  for (const v of world.villagers) {
+    parts.push(
+      `vr:${fv(v.pos)}|${v.state}|${v.node}|${v.edge}|${f(v.progressDeg)}|${f(v.holdoff)}`,
+    );
   }
   for (const v of world.villages) {
     parts.push(`v:${f(v.floodLevel)}|${f(v.peakFlood)}`);
