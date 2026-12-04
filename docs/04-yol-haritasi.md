@@ -75,10 +75,10 @@ Faz 6  Yayın ve dağıtım     ▓▓
 ## Faz 3 – Mekanik Derinliği (~2 hafta)
 
 **Görevler**
-- [ ] Yol ağı + köylü sistemi (geçilebilirlik, BFS rota, geri kaçma)
-- [ ] Köy ve sel sayacı (dünya üzerinde halka göstergesi)
-- [ ] Toplanabilirler (inci) ve yıldız hedefleri
-- [ ] Ay hareket bütçesi takibi
+- [x] Yol ağı + köylü sistemi (geçilebilirlik, BFS rota, geri kaçma)
+- [ ] Köy ve sel sayacı (dünya üzerinde halka göstergesi) — sim tamam (F3.1), halka render'ı F3.2
+- [x] Toplanabilirler (inci) ve yıldız hedefleri (sim; dokunarak toplama girdisi ve render F3.2)
+- [x] Ay hareket bütçesi takibi
 - [ ] Başarısızlık akışı ve anında yeniden başlama
 - [ ] **Bölüm editörü** (`?editor`)
 - [ ] Instanced dekor: evler (pencere ışıklı), ağaçlar, kayalar
