@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { chooseLevel, nextLevelOf } from '../src/game/levelSelect';
+import { listLevels } from '../src/levels/loader';
+
+const levels = listLevels();
+
+describe('chooseLevel', () => {
+  it('parametre yoksa 1-1 açılır, uyarı yoktur', () => {
+    const c = chooseLevel('', levels);
+    expect(c.level.id).toBe('1-1');
+    expect(c.warning).toBeNull();
+  });
+
+  it.each(['1-1', '1-2', '1-3'])('?level=%s o bölümü açar', (id) => {
+    const c = chooseLevel(`?level=${id}`, levels);
+    expect(c.level.id).toBe(id);
+    expect(c.warning).toBeNull();
+  });
+
+  it('geçersiz id’de 1-1 açılır ve uyarı metni döner', () => {
+    const c = chooseLevel('?debug&level=9-9', levels);
+    expect(c.level.id).toBe('1-1');
+    expect(c.warning).toContain('9-9');
+  });
+
+  it('bölüm listesi boşsa hata fırlatır', () => {
+    expect(() => chooseLevel('', [])).toThrow();
+  });
+});
+
+describe('nextLevelOf', () => {
+  it('sıradaki bölümü verir; 1-3’ten sonra 1-1’e döner', () => {
+    const [a, b, c] = levels;
+    expect(nextLevelOf(levels, a!).id).toBe(b!.id);
+    expect(nextLevelOf(levels, b!).id).toBe(c!.id);
+    expect(nextLevelOf(levels, c!).id).toBe('1-1');
+  });
+});
