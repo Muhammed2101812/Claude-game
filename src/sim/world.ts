@@ -1,6 +1,7 @@
 import type { Level } from '../levels/schema';
 import { type CelestialBody, createMoonBody, setBodyTarget, stepBodies } from './bodies';
 import { allPrimaryMet, countStars, createGoals, evaluateGoals, type GoalsState } from './goals';
+import { type Collectible, createCollectible, stepCollectibles } from './collectibles';
 import { createVillage, maxPeakFlood, stepFloods, type Village } from './flood';
 import { createHarbor, type Harbor, stepHarbors } from './harbor';
 import { createShip, stepShips, DEFAULT_SHIP_TUNING, type Ship, type ShipTuning } from './ship';
@@ -22,6 +23,7 @@ export interface World {
   readonly ships: Ship[];
   readonly harbors: readonly Harbor[];
   readonly villages: Village[];
+  readonly collectibles: Collectible[];
   /** Bölüm boyunca herhangi bir köyün ulaştığı en yüksek sel sayacı (`noFlood`). */
   peakFlood: number;
   readonly goals: GoalsState;
@@ -45,6 +47,8 @@ export interface World {
 export interface WorldInput {
   /** Cisim başına bu tick'in hedef yönü; `null` = değişmedi. Dizi indeksi `bodies` indeksidir. */
   readonly moonTargets: readonly (Vec3 | null)[];
+  /** Bu tick toplanmak istenen toplanabilir kimlikleri (oyuncunun dokunuşu). Açıkta değilse yok sayılır. */
+  readonly collect?: readonly string[];
 }
 
 export function createWorld(
@@ -66,6 +70,7 @@ export function createWorld(
     ships: level.ships.map(createShip),
     harbors: level.harbors.map(createHarbor),
     villages: (level.villages ?? []).map(createVillage),
+    collectibles: (level.collectibles ?? []).map((c) => createCollectible(c, terrain)),
     peakFlood: 0,
     goals: createGoals(level),
     moonTravelDeg: 0,
@@ -92,7 +97,8 @@ function angleBetween(a: Vec3, b: Vec3): number {
  *   3. gemiler  – `stepShips`
  *   4. limanlar – `stepHarbors`
  *   5. sel      – `stepFloods` → kaybetme (yalnızca oyun sürerken)
- *   6. hedefler – `evaluateGoals` → kazanma
+ *   6. toplanabilirler – `stepCollectibles` (girdideki `collect` istekleri)
+ *   7. hedefler – `evaluateGoals` → kazanma
  * `tick` sayacı fonksiyonun başında artar.
  * Kazanıldıktan sonra fizik sürer (animasyon için) ama hedefler ve sonuç dondurulmuştur.
  */
@@ -130,7 +136,12 @@ export function tickWorld(world: World, input: WorldInput, dt: number): void {
     }
   }
 
-  // 6. Hedefler: kazanıldığı tick'te sonuç dondurulur
+  // 6. Toplanabilirler (sonuç dondurulduktan sonra toplama yok)
+  if (world.status === 'playing') {
+    stepCollectibles(world.collectibles, world.bodies, input.collect);
+  }
+
+  // 7. Hedefler: kazanıldığı tick'te sonuç dondurulur
   if (world.status === 'playing') {
     evaluateGoals(world.goals, world);
     if (allPrimaryMet(world.goals)) {
@@ -165,6 +176,9 @@ export function hashWorld(world: World): string {
   }
   for (const v of world.villages) {
     parts.push(`v:${f(v.floodLevel)}|${f(v.peakFlood)}`);
+  }
+  for (const c of world.collectibles) {
+    parts.push(`c:${c.id}|${c.collected ? 1 : 0}`);
   }
   for (const g of [...world.goals.primary, ...world.goals.stars]) {
     parts.push(`g:${g.met ? 1 : 0}`);

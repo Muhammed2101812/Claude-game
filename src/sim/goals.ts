@@ -16,7 +16,7 @@ export interface GoalsState {
 
 /** Değerlendirilen hedef türleri. */
 export function isGoalSupported(goal: LevelGoal): boolean {
-  return goal.type === 'shipsDocked' || goal.type === 'moonTravelMax' || goal.type === 'noFlood';
+  return goal.type !== 'villagersArrived'; // villagersArrived: G5'te bağlanır
 }
 
 function toProgress(goal: LevelGoal): GoalProgress {
@@ -36,6 +36,7 @@ export interface GoalContext {
   readonly moonTravelDeg: number;
   /** Bölüm boyunca herhangi bir köyün ulaştığı en yüksek sel sayacı. */
   readonly peakFlood: number;
+  readonly collectibles: readonly { readonly id: string; readonly collected: boolean }[];
 }
 
 function isMet(goal: LevelGoal, ctx: GoalContext): boolean {
@@ -51,8 +52,14 @@ function isMet(goal: LevelGoal, ctx: GoalContext): boolean {
       return ctx.moonTravelDeg <= goal.deg;
     case 'noFlood':
       return ctx.peakFlood <= NO_FLOOD_THRESHOLD;
+    case 'collect': {
+      for (const c of ctx.collectibles) {
+        if (c.id === goal.id) return c.collected;
+      }
+      return false;
+    }
     default:
-      return false; // collect, villagersArrived: sonraki görevler
+      return false; // villagersArrived: sonraki görev
   }
 }
 
