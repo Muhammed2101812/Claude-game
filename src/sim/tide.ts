@@ -36,6 +36,15 @@ export function tideHeight(p: Vec3, bodies: readonly TideBody[]): number {
  * NOT: src/shaders/common/tide.glsl ile birebir senkron tutulmalıdır.
  */
 export function tideGradient(p: Vec3, bodies: readonly TideBody[]): Vec3 {
+  return tideGradientInto(p, bodies, { x: 0, y: 0, z: 0 });
+}
+
+/** `tideGradient` ile aynı formül; kare döngüsünde tahsis etmemek için sonucu `out`'a yazar. */
+export function tideGradientInto(
+  p: Vec3,
+  bodies: readonly TideBody[],
+  out: { x: number; y: number; z: number },
+): { x: number; y: number; z: number } {
   let gx = 0;
   let gy = 0;
   let gz = 0;
@@ -49,7 +58,10 @@ export function tideGradient(p: Vec3, bodies: readonly TideBody[]): Vec3 {
     gz += k * (b.dir.z - c * p.z);
   }
 
-  return { x: gx, y: gy, z: gz };
+  out.x = gx;
+  out.y = gy;
+  out.z = gz;
+  return out;
 }
 
 /**

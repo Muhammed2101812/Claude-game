@@ -26,6 +26,7 @@ export interface GameHooks {
   sceneDrawCalls(): number;
   loadLevel(id: string): void;
   restart(): void;
+  setView(azimuth: number, elevation: number, distance: number): void;
   levelId(): string;
   worldStatus(): string;
 }
@@ -180,6 +181,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       depthFalloff: tuning.depthFalloff,
       biolumIntensity: tuning.biolumIntensity,
       shipTuning,
+      iconParent: uiRoot,
     });
 
   const applyHint = (): void => {
@@ -324,7 +326,14 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       previewAlpha += (targetPreview - previewAlpha) * Math.min(1, frameDt * 10);
 
       sky.update(elapsedSec, moonVisual.renderDir);
-      session.render(elapsedSec, alpha, moonVisual.renderDir, previewAlpha);
+      session.render({
+        elapsedSec,
+        alpha,
+        frameDt,
+        moonRenderDir: moonVisual.renderDir,
+        previewAlpha,
+        camera: orbitCamera.camera,
+      });
       post.render();
     },
     ...(fpsBadge
@@ -362,6 +371,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
         if (level) loadLevel(level);
       },
       restart: restartLevel,
+      setView: (az, el, dist) => orbitCamera.setView(az, el, dist),
       levelId: () => session.level.id,
       worldStatus: () => session.world.status,
     };

@@ -8,8 +8,8 @@
     "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
   },
   "terrain": [{ "type": "reef", "at": [0, 50], "radius": 9, "height": 0.2, "softness": 0.45 }],
-  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": 10, "response": 2.6 }],
-  "ships": [{ "at": [2, 10], "draft": 0.6 }],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": 5, "response": 2.6 }],
+  "ships": [{ "at": [2, 5], "draft": 0.6 }],
   "harbors": [{ "at": [-1, 100], "radius": 5 }],
   "goals": {
     "primary": [{ "type": "shipsDocked", "count": 1 }],

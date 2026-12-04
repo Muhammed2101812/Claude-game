@@ -126,3 +126,23 @@ body {
   overflow: hidden;
   border: 1px solid rgba(232, 241, 242, 0.16);
 }
+
+/* Dünyaya sabitlenmiş simge (karaya oturmuş gemi için "!") */
+.world-icon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffb547;
+  border: 2px solid #0b1026;
+  color: #0b1026;
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 10px rgba(255, 181, 71, 0.75);
+  pointer-events: none;
+  will-change: transform;
+}

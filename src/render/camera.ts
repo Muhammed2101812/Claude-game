@@ -190,6 +190,17 @@ export class OrbitCameraController {
     );
   }
 
+  /** Görünümü doğrudan ayarlar (mesafe sınırları atlanır); duman testi ve yakın çekim içindir. */
+  setView(azimuth: number, elevation: number, distance: number): void {
+    this.isResetting = false;
+    this.velAzimuth = 0;
+    this.velElevation = 0;
+    this.azimuth = this.targetAzimuth = azimuth;
+    this.elevation = this.targetElevation = elevation;
+    this.distance = this.targetDistance = distance;
+    this.applyTransform();
+  }
+
   /** Çift dokunmada varsayılan açı ve fit mesafesine yumuşak dönüş. */
   reset(): void {
     this.isResetting = true;

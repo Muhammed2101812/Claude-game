@@ -36,8 +36,8 @@ describe('Bölüm verisi', () => {
 describe('1-1 Uyanış', () => {
   // Ay'ı gemiden limana düz bir çizgide sürükle (gemi Ay'ın tepesinde başlar).
   const solution: MoonKeyframe[] = [
-    { tick: 0, lonDeg: 25 },
-    { tick: 60, lonDeg: 25 },
+    { tick: 0, lonDeg: 10 },
+    { tick: 60, lonDeg: 10 },
     { tick: 360, lonDeg: 95 },
   ];
 
@@ -61,8 +61,8 @@ describe('1-1 Uyanış', () => {
 describe('1-2 Sığlık', () => {
   // Gemiyi Ay'ın kabarma tepesinde tutarak resifin üstünden yavaşça taşı.
   const solution: MoonKeyframe[] = [
-    { tick: 0, lonDeg: 10 },
-    { tick: 60, lonDeg: 10 },
+    { tick: 0, lonDeg: 5 },
+    { tick: 60, lonDeg: 5 },
     { tick: 660, lonDeg: 100 },
   ];
 
@@ -79,8 +79,8 @@ describe('1-2 Sığlık', () => {
 
   it('kolay yol: kısa bir bekleyişle hızlı sürüklemek de kazanamaz', () => {
     const fast: MoonKeyframe[] = [
-      { tick: 0, lonDeg: 10 },
-      { tick: 30, lonDeg: 10 },
+      { tick: 0, lonDeg: 5 },
+      { tick: 30, lonDeg: 5 },
       { tick: 150, lonDeg: 100 },
     ];
     expect(play('1-2', fast, 120).status).toBe('playing');

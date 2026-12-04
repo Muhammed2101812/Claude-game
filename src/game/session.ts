@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { QualityPreset } from '../core/quality';
 import type { Level } from '../levels/schema';
+import { createWorldVisuals } from '../render/ships/worldVisuals';
 import { createOceanMesh, type OceanPalette, type OceanVisual } from '../render/ocean/oceanMesh';
 import { createPlanetTerrain, type PlanetTerrainVisual } from '../render/planet/terrainMesh';
 import { type ShipTuning } from '../sim/ship';
@@ -17,6 +18,18 @@ export interface SessionOptions {
   readonly biolumIntensity: number;
   /** Gemi fiziği ayarları; canlı değiştirilebilsin diye çağıranın nesnesi paylaşılır. */
   readonly shipTuning: ShipTuning;
+  /** Dünyaya sabitlenmiş DOM simgelerinin (karaya oturma "!") ekleneceği kök. */
+  readonly iconParent: HTMLElement;
+}
+
+/** Bir kare çizimi için gereken görünüm girdileri. */
+export interface SessionFrame {
+  readonly elapsedSec: number;
+  readonly alpha: number;
+  readonly frameDt: number;
+  readonly moonRenderDir: THREE.Vector3;
+  readonly previewAlpha: number;
+  readonly camera: THREE.Camera;
 }
 
 /**
@@ -33,12 +46,7 @@ export interface LevelSession {
   readonly ocean: OceanVisual;
   /** Bir sabit sim adımı. `moonTarget` bu tick'te yeni Ay hedefidir (yoksa null). */
   tick(dt: number, moonTarget: Vec3 | null): void;
-  render(
-    elapsedSec: number,
-    alpha: number,
-    moonRenderDir: THREE.Vector3,
-    previewAlpha: number,
-  ): void;
+  render(frame: SessionFrame): void;
   /** Aynı bölümü baştan başlatır; arazi ve okyanus kaynakları korunur, sim sıfırlanır. */
   restart(): void;
   setTideScale(scale: number): void;
@@ -66,6 +74,15 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
   group.add(ocean.mesh);
 
   let world = createWorld(level, terrain, options.shipTuning);
+  let tideScale = options.tideScale;
+
+  const visuals = createWorldVisuals(world, {
+    planetRadius: options.planetRadius,
+    shipCount: level.ships.length,
+    harborCount: level.harbors.length,
+    iconParent: options.iconParent,
+  });
+  group.add(visuals.group);
 
   // Tick başına yeniden tahsis yapmamak için tek girdi nesnesi.
   const moonTargets: (Vec3 | null)[] = level.bodies.map(() => null);
@@ -81,15 +98,27 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
     ocean,
     tick(dt: number, moonTarget: Vec3 | null): void {
       moonTargets[0] = moonTarget;
+      visuals.beforeTick(world);
       tickWorld(world, input, dt);
     },
-    render(elapsedSec, _alpha, moonRenderDir, previewAlpha): void {
-      ocean.sync(world.bodies, elapsedSec, moonRenderDir, previewAlpha);
+    render(frame: SessionFrame): void {
+      ocean.sync(world.bodies, frame.elapsedSec, frame.moonRenderDir, frame.previewAlpha);
+      visuals.update(
+        world,
+        frame.alpha,
+        frame.frameDt,
+        frame.elapsedSec,
+        tideScale,
+        frame.moonRenderDir,
+        frame.camera,
+      );
     },
     restart(): void {
       world = createWorld(level, terrain, options.shipTuning);
+      visuals.reset(world);
     },
     setTideScale(scale: number): void {
+      tideScale = scale;
       terrainVisual.updateTideScale(scale);
       ocean.setTideScale(scale);
     },
@@ -98,6 +127,7 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
     },
     dispose(): void {
       group.removeFromParent();
+      visuals.dispose();
       ocean.dispose();
       terrainVisual.dispose();
     },

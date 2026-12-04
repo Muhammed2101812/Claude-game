@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../src/core/rng';
-import { tideGradient, tideHeight, tideRate, type TideBody } from '../src/sim/tide';
-import { add, dot, normalize, projectOnTangent, scale, vec3, type Vec3 } from '../src/sim/vec3';
+import { createMoonBody } from '../src/sim/bodies';
+import {
+  tideGradient,
+  tideGradientInto,
+  tideHeight,
+  tideRate,
+  type TideBody,
+} from '../src/sim/tide';
+import {
+  add,
+  dot,
+  latLonToDir,
+  normalize,
+  projectOnTangent,
+  scale,
+  vec3,
+  type Vec3,
+} from '../src/sim/vec3';
 
 function randomUnitVec(rng: ReturnType<typeof createRng>): Vec3 {
   const z = rng.range(-1, 1);
@@ -92,5 +108,16 @@ describe('tide model (Legendre P2)', () => {
 
       expect(analyticRate).toBeCloseTo(numericRate, 5);
     }
+  });
+});
+
+describe('tideGradientInto', () => {
+  it('tideGradient ile aynı sonucu verir ve out nesnesini yeniden kullanır', () => {
+    const bodies = [createMoonBody({ startLonDeg: 20, amp: 1 })];
+    const p = latLonToDir(10, 50);
+    const out = { x: 0, y: 0, z: 0 };
+    const r = tideGradientInto(p, bodies, out);
+    expect(r).toBe(out);
+    expect(out).toEqual(tideGradient(p, bodies));
   });
 });
