@@ -10,6 +10,7 @@ import { pickPearl } from '../core/pearlPick';
 import { createMoonVisual, isMoonOccluded } from '../render/moon/moonVisual';
 import { createPostPipeline } from '../render/post';
 import { GameRenderer } from '../render/renderer';
+import { createShootingStar } from '../render/fx/shootingStar';
 import { createSkyDome } from '../render/sky/skyDome';
 import { DEFAULT_SHIP_TUNING, type ShipTuning } from '../sim/ship';
 import { countArrived } from '../sim/villager';
@@ -67,6 +68,8 @@ export interface GameHooks {
   groundScreenPos(latDeg: number, lonDeg: number, height: number): { x: number; y: number };
   /** Kalite kademesini değiştirir (test). */
   setQualityTier(tier: QualityTier): void;
+  /** Bir sonraki kare kayan yıldızı başlatır (test). */
+  triggerShootingStar(): void;
 }
 
 export interface ScreenPoint {
@@ -222,6 +225,8 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   // Oturumlar arasında paylaşılan render kaynakları
   const sky = createSkyDome(quality, tuning.skyZenith, tuning.skyHorizon);
   scene.add(sky.mesh);
+  const shootingStar = createShootingStar();
+  scene.add(shootingStar.mesh);
 
   // Gece tarafı dolgu ışığı: kameradan gelen zayıf yönlü ışık; Ay'a dönük olmayan kara ve dekor
   // (MeshStandardMaterial) siyaha düşmesin. Okyanus kendi gölgelendiricisiyle aydınlanır.
@@ -271,6 +276,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       },
       depthFalloff: tuning.depthFalloff,
       biolumIntensity: tuning.biolumIntensity,
+      biolumColor: tuning.biolumColor,
       shipTuning,
       iconParent: uiRoot,
     });
@@ -521,6 +527,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
 
       fillLight.position.copy(orbitCamera.camera.position);
       sky.update(elapsedSec, moonVisual.renderDir);
+      shootingStar.update(frameDt, orbitCamera.camera);
       session.render({
         elapsedSec,
         alpha,
@@ -603,6 +610,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       advance: (ticks) => {
         for (let i = 0; i < ticks; i += 1) loopCallbacks.onTick(1 / 60);
       },
+      triggerShootingStar: () => shootingStar.trigger(),
       setQualityTier: (tier) => {
         tuning.qualityTier = tier;
         applyQualityTier(tier);

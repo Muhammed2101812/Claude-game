@@ -77,6 +77,11 @@ export interface LevelCollectible {
   readonly id?: string;
 }
 
+/** Deniz feneri: yalnızca görsel (kule, dönen huzme); hedef mantığını etkilemez. */
+export interface LevelLighthouse {
+  readonly at: LatLon;
+}
+
 export interface Level {
   readonly id: string;
   readonly name: string;
@@ -93,6 +98,7 @@ export interface Level {
   readonly paths?: LevelPaths;
   readonly villagers?: readonly LevelVillagers[];
   readonly collectibles?: readonly LevelCollectible[];
+  readonly lighthouses?: readonly LevelLighthouse[];
   readonly tutorial?: string;
 }
 
@@ -110,5 +116,6 @@ export const LEVEL_KEYS: readonly string[] = [
   'paths',
   'villagers',
   'collectibles',
+  'lighthouses',
   'tutorial',
 ];

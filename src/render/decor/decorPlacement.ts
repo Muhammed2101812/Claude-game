@@ -64,6 +64,9 @@ function offsetPoint(center: Vec3, bearing: number, distRad: number): Vec3 {
   );
 }
 
+/** Deniz fenerinin çevresinde ağaç/kaya bırakılmayan açısal yarıçap (derece). */
+const CLEAR_LIGHTHOUSE_DEG = 2;
+
 /**
  * Dekor yerleşimi (yalnızca render; sim'i etkilemez). `level.planet.seed` ile tohumlanır, aynı
  * bölüm her seferinde aynı sonucu verir. Aday noktalar ada damgalarının içinden seçilir ve şu
@@ -89,6 +92,8 @@ export function computeDecor(level: Level, terrain: TerrainHeightFn): DecorPlace
     clear: h.radius + CLEAR_HARBOR_EXTRA_DEG,
   }));
 
+  const lighthouses = (level.lighthouses ?? []).map((l) => latLonToDir(l.at[0], l.at[1]));
+
   const placed: Vec3[] = [];
   const centers = islands.map((s) => latLonToDir(s.at[0], s.at[1]));
 
@@ -113,6 +118,7 @@ export function computeDecor(level: Level, terrain: TerrainHeightFn): DecorPlace
     for (const p of pathPoints) if (angleDeg(dir, p) < CLEAR_PATH_DEG) return null;
     for (const v of villages) if (angleDeg(dir, v) < CLEAR_VILLAGE_DEG) return null;
     for (const h of harbors) if (angleDeg(dir, h.dir) < h.clear) return null;
+    for (const l of lighthouses) if (angleDeg(dir, l) < CLEAR_LIGHTHOUSE_DEG) return null;
     for (const q of placed) if (angleDeg(dir, q) < spacingDeg) return null;
     return {
       dir,

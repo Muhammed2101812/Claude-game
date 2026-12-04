@@ -21,6 +21,7 @@ function validLevel(): Record<string, unknown> {
       stars: [{ type: 'moonTravelMax', deg: 270 }, { type: 'noFlood' }],
     },
     villages: [{ at: [12, 45], base: 0.9, floodTime: 4 }],
+    lighthouses: [{ at: [14, 40] }],
     tutorial: 'drag-moon',
   };
 }
@@ -203,6 +204,26 @@ describe('validateLevel (Faz 3 alanları)', () => {
     const lvl = phase3Level();
     lvl['villages'] = [{ at: [12, 45], base: 'yüksek', floodTime: 4 }];
     expect(errorsOf(lvl)).toEqual(['villages[0].base: sayı olmalı']);
+  });
+
+  it('lighthouses isteğe bağlıdır; yoksa geçerli', () => {
+    const lvl = validLevel();
+    delete lvl['lighthouses'];
+    expect(errorsOf(lvl)).toEqual([]);
+  });
+
+  it('lighthouses: dizi, nesne, konum ve bilinmeyen anahtar doğrulanır', () => {
+    const lvl = validLevel();
+    lvl['lighthouses'] = 'x';
+    expect(errorsOf(lvl)).toEqual(['lighthouses: dizi olmalı']);
+    lvl['lighthouses'] = [5];
+    expect(errorsOf(lvl)).toEqual(['lighthouses[0]: nesne olmalı']);
+    lvl['lighthouses'] = [{ at: [95, 10] }];
+    expect(errorsOf(lvl)).toEqual(['lighthouses[0].at[0]: enlem [-90, 90] aralığında olmalı']);
+    lvl['lighthouses'] = [{ at: [10, 10], height: 2 }];
+    expect(errorsOf(lvl)).toEqual(['lighthouses[0].height: bilinmeyen anahtar']);
+    lvl['lighthouses'] = [{}];
+    expect(errorsOf(lvl)).toEqual(['lighthouses[0].at: [enlem, boylam] çifti olmalı']);
   });
 
   it("collectibles.type yalnızca 'pearl'", () => {

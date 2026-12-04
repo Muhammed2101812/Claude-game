@@ -299,6 +299,20 @@ function validateVillages(c: Collector, root: Obj): void {
   });
 }
 
+function validateLighthouses(c: Collector, root: Obj): void {
+  if (root['lighthouses'] === undefined) return;
+  const list = c.array(root, 'lighthouses', '');
+  list?.forEach((raw, i) => {
+    const p = `lighthouses[${i}]`;
+    if (!isObj(raw)) {
+      c.add(p, 'nesne olmalı');
+      return;
+    }
+    c.noUnknownKeys(raw, ['at'], p);
+    c.latLon(raw['at'], join(p, 'at'));
+  });
+}
+
 /** `collectibles`: etkin kimlik listesini (varsayılan `type`) döndürür. */
 function validateCollectibles(c: Collector, root: Obj): string[] {
   const ids: string[] = [];
@@ -414,6 +428,7 @@ export function validateLevel(data: unknown): ValidationResult {
   const nodeCount = validatePaths(c, data);
   const villagerCount = validateVillagers(c, data, nodeCount);
   validateVillages(c, data);
+  validateLighthouses(c, data);
   const collectibleIds = validateCollectibles(c, data);
 
   // goals

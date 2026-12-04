@@ -10,6 +10,8 @@ export interface QualityPreset {
   readonly tiltShift: boolean;
   /** Gezegen dekorundaki ağaç sayısı (kayalar her kademede aynıdır). */
   readonly treeCount: number;
+  /** Biyolüminesans parçacık sayısı (Points havuzu); 0 = hiç parçacık yok. */
+  readonly particleCount: number;
 }
 
 export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
@@ -22,6 +24,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
     starCount: 800,
     tiltShift: false,
     treeCount: 40,
+    particleCount: 0,
   },
   medium: {
     tier: 'medium',
@@ -32,6 +35,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
     starCount: 2000,
     tiltShift: false,
     treeCount: 120,
+    particleCount: 300,
   },
   high: {
     tier: 'high',
@@ -42,6 +46,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
     starCount: 4000,
     tiltShift: true,
     treeCount: 250,
+    particleCount: 800,
   },
 };
 

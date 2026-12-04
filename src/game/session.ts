@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { QualityPreset } from '../core/quality';
 import type { Level } from '../levels/schema';
 import { createDecor } from '../render/decor/decor';
+import { createBiolumParticles } from '../render/fx/biolumParticles';
+import { createLighthouses } from '../render/fx/lighthouse';
 import { createVillageVisuals } from '../render/village/villageVisuals';
 import { createWorldVisuals } from '../render/ships/worldVisuals';
 import { createOceanMesh, type OceanPalette, type OceanVisual } from '../render/ocean/oceanMesh';
@@ -18,6 +20,8 @@ export interface SessionOptions {
   readonly palette: OceanPalette;
   readonly depthFalloff: number;
   readonly biolumIntensity: number;
+  /** Biyolüminesans parçacıklarının rengi (hex). */
+  readonly biolumColor: string;
   /** Gemi fiziği ayarları; canlı değiştirilebilsin diye çağıranın nesnesi paylaşılır. */
   readonly shipTuning: ShipTuning;
   /** Dünyaya sabitlenmiş DOM simgelerinin (karaya oturma "!") ekleneceği kök. */
@@ -31,7 +35,7 @@ export interface SessionFrame {
   readonly frameDt: number;
   readonly moonRenderDir: THREE.Vector3;
   readonly previewAlpha: number;
-  readonly camera: THREE.Camera;
+  readonly camera: THREE.PerspectiveCamera;
 }
 
 /**
@@ -106,6 +110,16 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
   });
   group.add(villageVisuals.group);
 
+  // Deniz fenerleri (yalnızca görsel) ve biyolüminesans parçacıkları
+  const lighthouses = createLighthouses(level, terrain, options.planetRadius, options.tideScale);
+  group.add(lighthouses.group);
+  const particles = createBiolumParticles(
+    options.quality,
+    options.biolumColor,
+    level.planet.seed ^ 0xb10c,
+  );
+  group.add(particles.points);
+
   // Tick başına yeniden tahsis yapmamak için tek girdi nesnesi.
   const moonTargets: (Vec3 | null)[] = level.bodies.map(() => null);
   const collectRequests: string[] = [];
@@ -147,11 +161,14 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
         frame.moonRenderDir,
         frame.camera,
       );
+      lighthouses.update(frame.elapsedSec);
+      particles.update(world, frame.camera, frame.frameDt, options.planetRadius, tideScale);
     },
     restart(): void {
       world = createWorld(level, terrain, options.shipTuning);
       visuals.reset(world);
       villageVisuals.reset(world);
+      particles.reset();
     },
     setDepthRingsVisible(visible: boolean): void {
       visuals.setDepthRingsVisible(visible);
@@ -161,16 +178,20 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
       terrainVisual.updateTideScale(scale);
       ocean.setTideScale(scale);
       decor.setTideScale(scale);
+      lighthouses.setTideScale(scale);
     },
     setQuality(quality: QualityPreset): void {
       ocean.setQuality(quality);
       decor.setQuality(quality);
+      particles.setQuality(quality);
     },
     dispose(): void {
       group.removeFromParent();
       visuals.dispose();
       villageVisuals.dispose();
       decor.dispose();
+      lighthouses.dispose();
+      particles.dispose();
       ocean.dispose();
       terrainVisual.dispose();
     },

@@ -18,6 +18,7 @@
     { "at": [0, -120], "draft": 0.6 }
   ],
   "harbors": [{ "at": [0, 60], "radius": 6 }],
+  "lighthouses": [{ "at": [14, 40] }],
   "goals": {
     "primary": [{ "type": "shipsDocked", "count": 3 }],
     "stars": [{ "type": "moonTravelMax", "deg": 325 }]
