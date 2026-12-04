@@ -145,7 +145,7 @@ describe('hedefler', () => {
     expect(world.stars).toBe(0);
   });
 
-  it('noFlood ve collect Faz 3 hedefleri değerlendirme dışıdır, kazanmayı engellemez', () => {
+  it('köysüz bölümde noFlood hemen sağlanır; olmayan inciyi toplama yıldızı sağlanmaz', () => {
     const level = makeLevel({
       ships: [{ at: [0, 2], draft: 0.6 }],
       goals: {
@@ -156,6 +156,6 @@ describe('hedefler', () => {
     const world = worldOf(level);
     tickWorld(world, IDLE, DT);
     expect(world.status).toBe('won');
-    expect(world.stars).toBe(0);
+    expect(world.stars).toBe(1);
   });
 });

@@ -20,7 +20,7 @@ describe('buildStarSlots', () => {
     expect(slots[2]).toEqual({ earned: false, active: false, label: '' });
   });
 
-  it('kazanılan desteklenen hedef dolu yuva olur; Faz 3 hedefleri kazanılmış sayılmaz', () => {
+  it('kazanılan hedef dolu yuva olur; kazanılmamış hedef boş ama etkin yuva kalır', () => {
     const goals = createGoals(
       makeLevel({
         goals: {
@@ -30,10 +30,9 @@ describe('buildStarSlots', () => {
       }),
     );
     goals.stars[0]!.met = true;
-    goals.stars[1]!.met = true; // desteklenmiyor → sayılmaz
     const slots = buildStarSlots(goals);
     expect(slots[0]!.earned).toBe(true);
-    expect(slots[1]).toMatchObject({ earned: false, active: false });
+    expect(slots[1]).toMatchObject({ earned: false, active: true });
   });
 
   it('hedef açıklamaları Türkçe', () => {

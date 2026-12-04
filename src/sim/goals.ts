@@ -1,9 +1,10 @@
 import type { Level, LevelGoal } from '../levels/schema';
+import { NO_FLOOD_THRESHOLD } from './flood';
 
 /** Tek bir hedefin çalışma anı durumu. */
 export interface GoalProgress {
   readonly goal: LevelGoal;
-  /** Faz 2'de değerlendirilebiliyor mu? (`noFlood`, `collect` → Faz 3, false). */
+  /** Değerlendirilebiliyor mu? (Faz 3 sonrası tüm hedef türleri destekli.) */
   readonly supported: boolean;
   met: boolean;
 }
@@ -13,9 +14,9 @@ export interface GoalsState {
   readonly stars: GoalProgress[];
 }
 
-/** Faz 2'de değerlendirilen hedef türleri. */
+/** Değerlendirilen hedef türleri. */
 export function isGoalSupported(goal: LevelGoal): boolean {
-  return goal.type === 'shipsDocked' || goal.type === 'moonTravelMax';
+  return goal.type === 'shipsDocked' || goal.type === 'moonTravelMax' || goal.type === 'noFlood';
 }
 
 function toProgress(goal: LevelGoal): GoalProgress {
@@ -33,6 +34,8 @@ export function createGoals(level: Level): GoalsState {
 export interface GoalContext {
   readonly ships: readonly { readonly state: string }[];
   readonly moonTravelDeg: number;
+  /** Bölüm boyunca herhangi bir köyün ulaştığı en yüksek sel sayacı. */
+  readonly peakFlood: number;
 }
 
 function isMet(goal: LevelGoal, ctx: GoalContext): boolean {
@@ -46,8 +49,10 @@ function isMet(goal: LevelGoal, ctx: GoalContext): boolean {
     }
     case 'moonTravelMax':
       return ctx.moonTravelDeg <= goal.deg;
+    case 'noFlood':
+      return ctx.peakFlood <= NO_FLOOD_THRESHOLD;
     default:
-      return false; // noFlood, collect: Faz 3
+      return false; // collect, villagersArrived: sonraki görevler
   }
 }
 

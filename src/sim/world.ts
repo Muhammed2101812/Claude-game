@@ -1,12 +1,19 @@
 import type { Level } from '../levels/schema';
 import { type CelestialBody, createMoonBody, setBodyTarget, stepBodies } from './bodies';
 import { allPrimaryMet, countStars, createGoals, evaluateGoals, type GoalsState } from './goals';
+import { createVillage, maxPeakFlood, stepFloods, type Village } from './flood';
 import { createHarbor, type Harbor, stepHarbors } from './harbor';
 import { createShip, stepShips, DEFAULT_SHIP_TUNING, type Ship, type ShipTuning } from './ship';
 import type { TerrainHeightFn } from './terrain';
 import { cross, dot, length, type Vec3 } from './vec3';
 
-export type WorldStatus = 'playing' | 'won';
+export type WorldStatus = 'playing' | 'won' | 'lost';
+
+/** Kaybetme nedeni (şimdilik yalnızca sel). */
+export interface LostReason {
+  readonly type: 'flood';
+  readonly villageIndex: number;
+}
 
 export interface World {
   /** Bu zamana kadar işlenmiş tick sayısı. Zaman yalnızca `tick × dt` (duvar saati yok). */
@@ -14,10 +21,16 @@ export interface World {
   readonly bodies: CelestialBody[];
   readonly ships: Ship[];
   readonly harbors: readonly Harbor[];
+  readonly villages: Village[];
+  /** Bölüm boyunca herhangi bir köyün ulaştığı en yüksek sel sayacı (`noFlood`). */
+  peakFlood: number;
   readonly goals: GoalsState;
   /** Oyuncunun verdiği HEDEF yönün toplam açısal yolu (derece); gecikmeli yönün değil. */
   moonTravelDeg: number;
   status: WorldStatus;
+  /** Kaybedildiği tick ve nedeni; kaybedilene kadar null. */
+  lostAtTick: number | null;
+  lostReason: LostReason | null;
   /** Kazanıldığı tick; kazanılana kadar null. */
   wonAtTick: number | null;
   /** Kazanıldığı anda dondurulan yıldız sayısı; kazanılana kadar null. */
@@ -52,9 +65,13 @@ export function createWorld(
     ),
     ships: level.ships.map(createShip),
     harbors: level.harbors.map(createHarbor),
+    villages: (level.villages ?? []).map(createVillage),
+    peakFlood: 0,
     goals: createGoals(level),
     moonTravelDeg: 0,
     status: 'playing',
+    lostAtTick: null,
+    lostReason: null,
     wonAtTick: null,
     stars: null,
     terrain,
@@ -74,7 +91,8 @@ function angleBetween(a: Vec3, b: Vec3): number {
  *   2. cisimler – `stepBodies` (gecikmeli yön/genlik)
  *   3. gemiler  – `stepShips`
  *   4. limanlar – `stepHarbors`
- *   5. hedefler – `evaluateGoals` → kazanma
+ *   5. sel      – `stepFloods` → kaybetme (yalnızca oyun sürerken)
+ *   6. hedefler – `evaluateGoals` → kazanma
  * `tick` sayacı fonksiyonun başında artar.
  * Kazanıldıktan sonra fizik sürer (animasyon için) ama hedefler ve sonuç dondurulmuştur.
  */
@@ -101,7 +119,18 @@ export function tickWorld(world: World, input: WorldInput, dt: number): void {
   // 4. Limanlar (yanaşma ve merkeze çekilme)
   stepHarbors(world.ships, world.harbors, dt);
 
-  // 5. Hedefler: kazanıldığı tick'te sonuç dondurulur
+  // 5. Sel: sayaç dolan köy kaybedilir; sonuç dondurulur (kaybetme kazanmaya göre öncelikli)
+  if (world.status === 'playing') {
+    const lost = stepFloods(world.villages, world.bodies, dt);
+    world.peakFlood = maxPeakFlood(world.villages);
+    if (lost >= 0) {
+      world.status = 'lost';
+      world.lostAtTick = world.tick;
+      world.lostReason = { type: 'flood', villageIndex: lost };
+    }
+  }
+
+  // 6. Hedefler: kazanıldığı tick'te sonuç dondurulur
   if (world.status === 'playing') {
     evaluateGoals(world.goals, world);
     if (allPrimaryMet(world.goals)) {
@@ -123,6 +152,8 @@ export function hashWorld(world: World): string {
     String(world.wonAtTick),
     String(world.stars),
     f(world.moonTravelDeg),
+    String(world.lostAtTick),
+    world.lostReason ? `${world.lostReason.type}:${world.lostReason.villageIndex}` : 'null',
   ];
   for (const b of world.bodies) {
     parts.push(
@@ -131,6 +162,9 @@ export function hashWorld(world: World): string {
   }
   for (const s of world.ships) {
     parts.push(`s:${fv(s.pos)}|${fv(s.vel)}|${f(s.heading)}|${s.state}|${s.dockedAt}`);
+  }
+  for (const v of world.villages) {
+    parts.push(`v:${f(v.floodLevel)}|${f(v.peakFlood)}`);
   }
   for (const g of [...world.goals.primary, ...world.goals.stars]) {
     parts.push(`g:${g.met ? 1 : 0}`);
