@@ -326,3 +326,61 @@ body {
   border-color: var(--accent-amber);
   color: #0b1026;
 }
+
+/* --- Köylü / köy simgeleri (F3.2) --- */
+.world-icon.is-small {
+  width: 18px;
+  height: 18px;
+  font-size: 12px;
+  line-height: 14px;
+  box-shadow: 0 0 8px rgba(255, 181, 71, 0.7);
+}
+
+.world-icon.is-wave {
+  width: 28px;
+  height: 28px;
+  background: #7fd8ff;
+  box-shadow: 0 0 12px rgba(127, 216, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: wave-bob 0.9s ease-in-out infinite alternate;
+}
+
+.world-icon.is-wave svg {
+  display: block;
+}
+
+@keyframes wave-bob {
+  from {
+    margin-top: 0;
+  }
+  to {
+    margin-top: -4px;
+  }
+}
+
+.hud-goals {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.hud-goals[hidden] {
+  display: none;
+}
+
+/* Başarısızlık kartı: kazanma kartıyla aynı iskelet, gecikmesiz ve büyük düğme */
+.lose-card {
+  animation: win-card-in 0.3s ease-out both;
+}
+
+.lose-card .win-title {
+  margin-bottom: 6px;
+}
+
+.lose-retry {
+  width: 100%;
+  min-height: 56px;
+  margin-top: 14px;
+  font-size: 1.125rem;
+}

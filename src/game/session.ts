@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { QualityPreset } from '../core/quality';
 import type { Level } from '../levels/schema';
+import { createVillageVisuals } from '../render/village/villageVisuals';
 import { createWorldVisuals } from '../render/ships/worldVisuals';
 import { createOceanMesh, type OceanPalette, type OceanVisual } from '../render/ocean/oceanMesh';
 import { createPlanetTerrain, type PlanetTerrainVisual } from '../render/planet/terrainMesh';
@@ -44,8 +45,11 @@ export interface LevelSession {
   readonly group: THREE.Group;
   readonly terrainVisual: PlanetTerrainVisual;
   readonly ocean: OceanVisual;
-  /** Bir sabit sim adımı. `moonTarget` bu tick'te yeni Ay hedefidir (yoksa null). */
-  tick(dt: number, moonTarget: Vec3 | null): void;
+  /**
+   * Bir sabit sim adımı. `moonTarget` bu tick'te yeni Ay hedefidir (yoksa null);
+   * `collect` bu tick'te dokunularak toplanmak istenen toplanabilir kimlikleridir.
+   */
+  tick(dt: number, moonTarget: Vec3 | null, collect?: readonly string[]): void;
   render(frame: SessionFrame): void;
   /** Aynı bölümü baştan başlatır; arazi ve okyanus kaynakları korunur, sim sıfırlanır. */
   restart(): void;
@@ -85,9 +89,16 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
   });
   group.add(visuals.group);
 
+  const villageVisuals = createVillageVisuals(world, {
+    planetRadius: options.planetRadius,
+    iconParent: options.iconParent,
+  });
+  group.add(villageVisuals.group);
+
   // Tick başına yeniden tahsis yapmamak için tek girdi nesnesi.
   const moonTargets: (Vec3 | null)[] = level.bodies.map(() => null);
-  const input: WorldInput = { moonTargets };
+  const collectRequests: string[] = [];
+  const input: WorldInput = { moonTargets, collect: collectRequests };
 
   return {
     level,
@@ -97,9 +108,12 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
     group,
     terrainVisual,
     ocean,
-    tick(dt: number, moonTarget: Vec3 | null): void {
+    tick(dt: number, moonTarget: Vec3 | null, collect?: readonly string[]): void {
       moonTargets[0] = moonTarget;
+      collectRequests.length = 0;
+      if (collect) for (const id of collect) collectRequests.push(id);
       visuals.beforeTick(world);
+      villageVisuals.beforeTick(world);
       tickWorld(world, input, dt);
     },
     render(frame: SessionFrame): void {
@@ -113,10 +127,20 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
         frame.moonRenderDir,
         frame.camera,
       );
+      villageVisuals.update(
+        world,
+        frame.alpha,
+        frame.frameDt,
+        frame.elapsedSec,
+        tideScale,
+        frame.moonRenderDir,
+        frame.camera,
+      );
     },
     restart(): void {
       world = createWorld(level, terrain, options.shipTuning);
       visuals.reset(world);
+      villageVisuals.reset(world);
     },
     setDepthRingsVisible(visible: boolean): void {
       visuals.setDepthRingsVisible(visible);
@@ -132,6 +156,7 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
     dispose(): void {
       group.removeFromParent();
       visuals.dispose();
+      villageVisuals.dispose();
       ocean.dispose();
       terrainVisual.dispose();
     },

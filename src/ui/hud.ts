@@ -4,6 +4,7 @@ export interface HudCallbacks {
   onRestart: () => void;
   onAgain: () => void;
   onNext: () => void;
+  onRetry: () => void;
 }
 
 export interface WinInfo {
@@ -12,21 +13,40 @@ export interface WinInfo {
   readonly earnedCount: number;
 }
 
+/** Bir bölüm hedefinin sayaç göstergesi. */
+export interface GoalCounter {
+  readonly kind: 'ship' | 'villager';
+  readonly current: number;
+  readonly target: number;
+}
+
+export interface LoseInfo {
+  readonly levelLabel: string;
+}
+
 export interface Hud {
   /** Bölüm başlığı ve (varsa) sürükleme ipucu görünürlüğü. */
   setLevel(label: string, showHint: boolean): void;
   setHint(visible: boolean): void;
-  /** Hedef göstergesi: gemi ikonu + `docked/count`. `count <= 0` ise gösterge gizlenir. */
-  setGoal(docked: number, count: number): void;
+  /**
+   * Hedef göstergeleri: her biri ikon + `current/target`. Bölümde olmayan hedefler listede
+   * yer almaz (boş liste = gösterge yok).
+   */
+  setGoals(goals: readonly GoalCounter[]): void;
   showWin(info: WinInfo): void;
   hideWin(): void;
   readonly isWinVisible: boolean;
+  /** Başarısızlık kartı ("Köy sular altında kaldı" + büyük "Tekrar dene"). */
+  showLose(info: LoseInfo): void;
+  hideLose(): void;
+  readonly isLoseVisible: boolean;
   /** lil-gui paneli HUD'un üstüne binmesin diye üst kenar boşluğunu artırır. */
   setDebugOffset(on: boolean): void;
   dispose(): void;
 }
 
 const SHIP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 15h18l-3 5H6z" fill="currentColor"/><path d="M12 3v10M12 4l6 9h-6z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+const VILLAGER_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="6" r="3.2" fill="currentColor"/><path d="M12 10c-3.6 0-5.5 2.4-5.5 6v5h11v-6c0-3.6-1.9-5-5.5-5z" fill="currentColor"/><circle cx="19" cy="13" r="1.8" fill="#ffb547"/></svg>`;
 const RESTART_ICON = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M19 12a7 7 0 1 1-2.2-5.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19.5 3.5v4.6h-4.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -44,13 +64,28 @@ function el<K extends keyof HTMLElementTagNameMap>(
 export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
   const top = el('div', 'hud-top', parent);
 
-  const goal = el('div', 'hud-goal', top);
-  goal.setAttribute('role', 'status');
-  goal.setAttribute('aria-live', 'polite');
-  const goalIcon = el('span', 'hud-goal-icon', goal);
-  goalIcon.innerHTML = SHIP_ICON;
-  const goalText = el('span', 'hud-goal-text', goal);
-  goalText.textContent = '0/1';
+  const goalsBox = el('div', 'hud-goals', top);
+  goalsBox.setAttribute('role', 'status');
+  goalsBox.setAttribute('aria-live', 'polite');
+  interface GoalPill {
+    readonly root: HTMLDivElement;
+    readonly icon: HTMLSpanElement;
+    readonly text: HTMLSpanElement;
+    kind: string;
+    last: string;
+  }
+  const pills: GoalPill[] = [];
+  const pillFor = (i: number): GoalPill => {
+    let pill = pills[i];
+    if (!pill) {
+      const root = el('div', 'hud-goal', goalsBox);
+      const icon = el('span', 'hud-goal-icon', root);
+      const text = el('span', 'hud-goal-text', root);
+      pill = { root, icon, text, kind: '', last: '' };
+      pills.push(pill);
+    }
+    return pill;
+  };
 
   const title = el('div', 'hud-title', top);
 
@@ -84,8 +119,18 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
   nextBtn.textContent = 'Sonraki';
   nextBtn.addEventListener('click', callbacks.onNext);
 
-  let lastGoal = '';
-  let goalVisible = true;
+  // Başarısızlık kartı
+  const loseCard = el('div', 'win-card lose-card', parent);
+  loseCard.hidden = true;
+  loseCard.setAttribute('role', 'dialog');
+  loseCard.setAttribute('aria-label', 'Bölüm başarısız');
+  const loseTitle = el('h2', 'win-title', loseCard);
+  loseTitle.textContent = 'Köy sular altında kaldı';
+  const loseLevel = el('div', 'win-level', loseCard);
+  const retryBtn = el('button', 'win-btn is-primary lose-retry', loseCard);
+  retryBtn.type = 'button';
+  retryBtn.textContent = 'Tekrar dene';
+  retryBtn.addEventListener('click', callbacks.onRetry);
 
   return {
     setLevel(label: string, showHint: boolean): void {
@@ -95,18 +140,30 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
     setHint(visible: boolean): void {
       hint.classList.toggle('is-hidden', !visible);
     },
-    setGoal(docked: number, count: number): void {
-      const visible = count > 0;
-      if (visible !== goalVisible) {
-        goalVisible = visible;
-        goal.hidden = !visible;
-      }
-      const text = `${docked}/${count}`;
-      if (text !== lastGoal) {
-        lastGoal = text;
-        goalText.textContent = text;
-        goal.classList.toggle('is-done', count > 0 && docked >= count);
-        goal.setAttribute('aria-label', `Limandaki gemi: ${docked} / ${count}`);
+    setGoals(goals: readonly GoalCounter[]): void {
+      goalsBox.hidden = goals.length === 0;
+      for (let i = 0; i < Math.max(goals.length, pills.length); i += 1) {
+        const g = goals[i];
+        if (!g) {
+          const pill = pills[i];
+          if (pill) pill.root.hidden = true;
+          continue;
+        }
+        const pill = pillFor(i);
+        pill.root.hidden = false;
+        if (pill.kind !== g.kind) {
+          pill.kind = g.kind;
+          pill.icon.innerHTML = g.kind === 'ship' ? SHIP_ICON : VILLAGER_ICON;
+          pill.last = '';
+        }
+        const text = `${g.current}/${g.target}`;
+        if (text !== pill.last) {
+          pill.last = text;
+          pill.text.textContent = text;
+          pill.root.classList.toggle('is-done', g.target > 0 && g.current >= g.target);
+          const what = g.kind === 'ship' ? 'Limandaki gemi' : 'Varan köylü';
+          pill.root.setAttribute('aria-label', `${what}: ${g.current} / ${g.target}`);
+        }
       }
     },
     showWin(info: WinInfo): void {
@@ -136,6 +193,16 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
     get isWinVisible(): boolean {
       return !card.hidden;
     },
+    showLose(info: LoseInfo): void {
+      loseLevel.textContent = info.levelLabel;
+      loseCard.hidden = false;
+    },
+    hideLose(): void {
+      loseCard.hidden = true;
+    },
+    get isLoseVisible(): boolean {
+      return !loseCard.hidden;
+    },
     setDebugOffset(on: boolean): void {
       top.classList.toggle('has-debug', on);
     },
@@ -143,6 +210,7 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
       top.remove();
       hint.remove();
       card.remove();
+      loseCard.remove();
     },
   };
 }

@@ -1,0 +1,47 @@
+{
+  "id": "dev-koy",
+  "name": "DEV · Köy Testi",
+  "chapter": 1,
+  "planet": {
+    "radius": 10,
+    "seed": 4242,
+    "seabed": { "depth": -2.0, "noiseAmp": 0.3, "noiseFreq": 1.6 }
+  },
+  "terrain": [
+    { "type": "island", "at": [12, 28], "radius": 14, "height": 1.5, "softness": 0.5 },
+    { "type": "island", "at": [12, 72], "radius": 10, "height": 0.8, "softness": 0.6 },
+    {
+      "type": "sandbar",
+      "from": [12, 28],
+      "to": [12, 72],
+      "width": 7,
+      "height": 0.15,
+      "softness": 0.6
+    },
+    { "type": "reef", "at": [-2, 50], "radius": 8, "height": -0.25, "softness": 0.6 }
+  ],
+  "bodies": [{ "kind": "moon", "amp": 1.0, "orbit": "equatorial", "start": 140, "response": 2.6 }],
+  "ships": [{ "at": [-20, 40], "draft": 0.6 }],
+  "harbors": [{ "at": [-22, 82], "radius": 6 }],
+  "villages": [{ "at": [12, 72], "base": 0.6, "floodTime": 10 }],
+  "paths": {
+    "nodes": [
+      [12, 28],
+      [12.9, 50],
+      [12, 72]
+    ],
+    "edges": [
+      [0, 1],
+      [1, 2]
+    ]
+  },
+  "villagers": [{ "from": 0, "to": 2, "count": 3 }],
+  "collectibles": [{ "type": "pearl", "at": [-2, 50] }],
+  "goals": {
+    "primary": [
+      { "type": "villagersArrived", "count": 3 },
+      { "type": "shipsDocked", "count": 1 }
+    ],
+    "stars": [{ "type": "noFlood" }, { "type": "collect", "id": "pearl" }]
+  }
+}

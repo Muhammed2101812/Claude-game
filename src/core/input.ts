@@ -18,6 +18,11 @@ export interface InputCallbacks {
   onCameraOrbit: (dx: number, dy: number, viewportMinDim: number) => void;
   onCameraZoom: (factor: number) => void;
   onCameraReset: () => void;
+  /**
+   * Boş alana (Ay'a değil) basıldığında çağrılır; dokunuş bir hedefe (ör. açıktaki inci)
+   * isabet ettiyse `true` döner ve kamera sürüklemesi başlatılmaz. Sıra: Ay → hedef → kamera.
+   */
+  onTapTarget?: (clientX: number, clientY: number) => boolean;
 }
 
 export interface InputOptions {
@@ -130,6 +135,10 @@ export function createInputController(options: InputOptions): InputController {
           moonAngle,
           params,
         );
+      } else if (callbacks.onTapTarget?.(e.clientX, e.clientY)) {
+        // Dokunuş bir hedefi (inci) topladı: kamera sürüklemesi başlamaz; işaretçi serbest bırakılır
+        canvas.releasePointerCapture(e.pointerId);
+        pointers.delete(e.pointerId);
       } else {
         // Çift dokunma kontrolü (boş alanda)
         const now = performance.now();

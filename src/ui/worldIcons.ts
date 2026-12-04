@@ -17,6 +17,10 @@ export interface WorldIconsOptions {
   readonly count: number;
   readonly label: string;
   readonly glyph: string;
+  /** Ek CSS sınıfı (`world-icon` sınıfına eklenir). */
+  readonly className?: string;
+  /** Verilirse düz metin yerine bu (güvenilir, sabit) SVG/HTML kullanılır. */
+  readonly html?: string;
 }
 
 export function createWorldIcons(options: WorldIconsOptions): WorldIcons {
@@ -26,8 +30,9 @@ export function createWorldIcons(options: WorldIconsOptions): WorldIcons {
 
   for (let i = 0; i < options.count; i += 1) {
     const el = document.createElement('div');
-    el.className = 'world-icon';
-    el.textContent = options.glyph;
+    el.className = options.className ? `world-icon ${options.className}` : 'world-icon';
+    if (options.html) el.innerHTML = options.html;
+    else el.textContent = options.glyph;
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', options.label);
     el.style.display = 'none';

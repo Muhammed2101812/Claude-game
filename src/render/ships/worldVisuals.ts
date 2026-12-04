@@ -26,7 +26,12 @@ const MARKER_LIFT = 0.05;
 /** Derinlik halkasının dünya yarıçapı (gemi boyundan biraz büyük). */
 const RING_RADIUS = 1.05;
 /** Telefonda okunabilirlik için gemi modeli gerçek çarpışma boyunun üstünde büyütülür. */
-const SHIP_SCALE = 1.35;
+export const SHIP_SCALE = 1.35;
+
+/** Liman halkasının görsel yarıçapı (dünya birimi); çarpışma yarıçapından küçük olamaz. */
+export function harborVisualRadius(radiusRad: number, planetRadius: number): number {
+  return radiusRad * planetRadius;
+}
 const PIER_ANGLE_BASE = -Math.PI / 2;
 const DOCK_FLASH_SECONDS = 1.3;
 
@@ -307,7 +312,7 @@ export function createWorldVisuals(world: World, options: WorldVisualsOptions): 
       discFillAttr.setX(h, harborFill[h]!);
 
       const surfaceRadius = R + tideH * tideScale;
-      const discRadius = harbor.radiusRad * R;
+      const discRadius = harborVisualRadius(harbor.radiusRad, R);
       discMesh.setMatrixAt(h, composeFrame(0, 0, 0, discRadius, surfaceRadius + MARKER_LIFT));
 
       // İskele: dairenin kenarında, merkezden dışa doğru uzanır (harbor çerçevesinde yön hesabı)

@@ -3,16 +3,26 @@ import type { PrototypeTuningState } from '../core/debug';
 import { createInputController } from '../core/input';
 import { createGameLoop } from '../core/loop';
 import { DEFAULT_QUALITY_TIER, getQualityPreset, type QualityTier } from '../core/quality';
-import { getLevel, listLevels } from '../levels/loader';
+import { getLevel, listDevLevels, listLevels } from '../levels/loader';
 import type { Level } from '../levels/schema';
 import { OrbitCameraController } from '../render/camera';
-import { createMoonVisual } from '../render/moon/moonVisual';
+import { pickPearl } from '../core/pearlPick';
+import { createMoonVisual, isMoonOccluded } from '../render/moon/moonVisual';
 import { createPostPipeline } from '../render/post';
 import { GameRenderer } from '../render/renderer';
 import { createSkyDome } from '../render/sky/skyDome';
 import { DEFAULT_SHIP_TUNING, type ShipTuning } from '../sim/ship';
+import { countArrived } from '../sim/villager';
+import {
+  LOST_ANIM_TICKS,
+  PEARL_RADIUS,
+  VILLAGE_RING_RADIUS,
+  VILLAGER_VISUAL_HEIGHT,
+} from '../render/village/villageVisuals';
+import { harborVisualRadius, SHIP_SCALE } from '../render/ships/worldVisuals';
+import { SHIP_LENGTH } from '../render/ships/shipGeometry';
 import { latLonToDir, type Vec3 } from '../sim/vec3';
-import { createHud } from '../ui/hud';
+import { createHud, type GoalCounter } from '../ui/hud';
 import { chooseLevel, nextLevelOf } from './levelSelect';
 import { createProgress } from './progress';
 import { buildStarSlots } from './starSlots';
@@ -42,6 +52,31 @@ export interface GameHooks {
   orbitScreenPos(lonDeg: number): { x: number; y: number };
   /** Gemilerin durumu (teşhis). */
   ships(): { state: string; lat: number; lon: number }[];
+  /** Sahne geçişinin draw call ve üçgen sayısı. */
+  sceneStats(): { calls: number; triangles: number };
+  /** `n` sim tick'ini render beklemeden hemen çalıştırır (hızlı ileri sarma). */
+  advance(ticks: number): void;
+  /** Nesnelerin ekran konumu ve görsel boyutu (CSS px); okunabilirlik ölçümü içindir. */
+  screenInfo(): ScreenInfo;
+  /** Kalite kademesini değiştirir (test). */
+  setQualityTier(tier: QualityTier): void;
+}
+
+export interface ScreenPoint {
+  x: number;
+  y: number;
+  /** Nesnenin ekrandaki görsel boyutu (CSS px, uzun kenar). */
+  px: number;
+  /** Gezegenin arkasında (görünmez) mi? */
+  hidden: boolean;
+}
+
+export interface ScreenInfo {
+  ships: ScreenPoint[];
+  harbors: ScreenPoint[];
+  villagers: ScreenPoint[];
+  villages: ScreenPoint[];
+  pearls: ScreenPoint[];
 }
 
 declare global {
@@ -81,7 +116,8 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
   let firstLevel: Level;
   try {
     levels = listLevels();
-    const choice = chooseLevel(window.location.search, levels);
+    // Geliştirme bölümleri yalnızca `?level=` ile açılır; bölüm sırasına girmez.
+    const choice = chooseLevel(window.location.search, [...levels, ...listDevLevels()]);
     firstLevel = choice.level;
     if (choice.warning) {
       console.warn(choice.warning);
@@ -171,6 +207,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
   const hud = createHud(uiRoot, {
     onRestart: () => restartLevel(),
     onAgain: () => restartLevel(),
+    onRetry: () => restartLevel(),
     onNext: () => loadLevel(nextLevelOf(levels, session.level)),
   });
   hud.setDebugOffset(isDebug);
@@ -182,6 +219,9 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
   let previewAlpha = 0;
   // Pointer olayından gelen Ay hedefi; sonraki sim tick'inde World'e girdi olarak verilir.
   let pendingMoonTarget: Vec3 | null = null;
+  // Dokunmayla toplanmak istenen inciler; sonraki sim tick'inde girdi olarak verilir.
+  const pendingCollect: string[] = [];
+  let loseHandled = false;
 
   const buildSession = (level: Level): LevelSession =>
     createLevelSession(level, {
@@ -207,24 +247,41 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
   /** HUD'u bölümün başlangıç durumuna getirir (kart kapalı, sayaç sıfır, ipucu). */
   const resetHud = (): void => {
     hud.hideWin();
+    hud.hideLose();
+    loseHandled = false;
+    pendingCollect.length = 0;
     input.setMoonDragEnabled(true);
     hud.setLevel(`${session.level.id} · ${session.level.name}`, showsHint());
     updateGoalCounter();
   };
 
-  const goalTarget = (): number => {
-    for (const g of session.world.goals.primary) {
-      if (g.supported && g.goal.type === 'shipsDocked') return g.goal.count;
-    }
-    return 0;
-  };
-
+  /** Bölümün ana hedeflerinden sayaç göstergeleri (yalnızca bölümde bulunan türler). */
+  const goalCounters: GoalCounter[] = [];
   const updateGoalCounter = (): void => {
-    let docked = 0;
-    for (const ship of session.world.ships) {
-      if (ship.state === 'docked') docked += 1;
+    const world = session.world;
+    goalCounters.length = 0;
+    let shipsTarget = 0;
+    let villagersTarget = 0;
+    for (const g of world.goals.primary) {
+      if (!g.supported) continue;
+      if (g.goal.type === 'shipsDocked') shipsTarget = Math.max(shipsTarget, g.goal.count);
+      if (g.goal.type === 'villagersArrived') {
+        villagersTarget = Math.max(villagersTarget, g.goal.count);
+      }
     }
-    hud.setGoal(docked, goalTarget());
+    if (shipsTarget > 0) {
+      let docked = 0;
+      for (const ship of world.ships) if (ship.state === 'docked') docked += 1;
+      goalCounters.push({ kind: 'ship', current: docked, target: shipsTarget });
+    }
+    if (villagersTarget > 0) {
+      goalCounters.push({
+        kind: 'villager',
+        current: countArrived(world.villagers),
+        target: villagersTarget,
+      });
+    }
+    hud.setGoals(goalCounters);
   };
 
   const loadLevel = (level: Level): void => {
@@ -268,7 +325,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       getMoonTargetDir: () => session.world.bodies[0]!.target,
       onMoonTarget: (dir) => {
         // Kazanma kartı açıkken Ay sürüklemesi kapalıdır
-        if (!hud.isWinVisible) pendingMoonTarget = dir;
+        if (!hud.isWinVisible && session.world.status !== 'lost') pendingMoonTarget = dir;
       },
       onMoonDragChange: (dragging) => {
         if (dragging && !hasDraggedMoon) {
@@ -285,22 +342,39 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       onCameraReset: () => {
         orbitCamera.reset();
       },
+      onTapTarget: (x, y) => {
+        const world = session.world;
+        if (world.status !== 'playing') return false;
+        const id = pickPearl(
+          world,
+          orbitCamera.camera,
+          x,
+          y,
+          window.innerWidth,
+          window.innerHeight,
+          PLANET_RADIUS,
+          tuning.tideScale,
+        );
+        if (id === null) return false;
+        pendingCollect.push(id);
+        return true;
+      },
     },
   });
 
   loadLevel(firstLevel);
 
+  const applyQualityTier = (tier: QualityTier): void => {
+    const preset = getQualityPreset(tier);
+    gameRenderer.setQuality(preset);
+    session.setQuality(preset);
+    sky.setQuality(preset);
+    post.setQuality(preset);
+    post.resize(window.innerWidth, window.innerHeight);
+  };
+
   // Canlı parametre ayarı (lil-gui) yalnızca ?debug parametresiyle ve dinamik import ile yüklenir
   if (isDebug) {
-    const applyQualityTier = (tier: QualityTier): void => {
-      const preset = getQualityPreset(tier);
-      gameRenderer.setQuality(preset);
-      session.setQuality(preset);
-      sky.setQuality(preset);
-      post.setQuality(preset);
-      post.resize(window.innerWidth, window.innerHeight);
-    };
-
     void import('../core/debug').then(({ createDebugGui }) => {
       createDebugGui(
         tuning,
@@ -365,9 +439,25 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
       elapsedSec += dt;
       const target = pendingMoonTarget;
       pendingMoonTarget = null;
-      session.tick(dt, target);
+      session.tick(dt, target, pendingCollect);
+      pendingCollect.length = 0;
       updateGoalCounter();
-      if (session.world.status === 'won' && !hud.isWinVisible) onWon();
+      const world = session.world;
+      if (world.status === 'won' && !hud.isWinVisible) onWon();
+      if (world.status === 'lost') {
+        if (!loseHandled) {
+          loseHandled = true;
+          input.setMoonDragEnabled(false);
+        }
+        // Kısa sel animasyonu (~0.8 sn) bittikten sonra kart açılır
+        if (
+          !hud.isLoseVisible &&
+          world.lostAtTick !== null &&
+          world.tick - world.lostAtTick >= LOST_ANIM_TICKS
+        ) {
+          hud.showLose({ levelLabel: `${session.level.id} · ${session.level.name}` });
+        }
+      }
     },
     onRender: (alpha: number, frameDt: number): void => {
       orbitCamera.update(frameDt, input.isDraggingCamera);
@@ -453,6 +543,52 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): void 
         return {
           x: ((v.x + 1) / 2) * window.innerWidth,
           y: ((1 - v.y) / 2) * window.innerHeight,
+        };
+      },
+      sceneStats: () => {
+        renderer.info.autoReset = false;
+        renderer.info.reset();
+        renderer.render(scene, orbitCamera.camera);
+        const stats = {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+        };
+        renderer.info.autoReset = true;
+        return stats;
+      },
+      advance: (ticks) => {
+        for (let i = 0; i < ticks; i += 1) loopCallbacks.onTick(1 / 60);
+      },
+      setQualityTier: (tier) => {
+        tuning.qualityTier = tier;
+        applyQualityTier(tier);
+      },
+      screenInfo: () => {
+        const cam = orbitCamera.camera;
+        cam.updateMatrixWorld();
+        const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+        const world = session.world;
+        const R = PLANET_RADIUS;
+        const project = (d: Vec3, lift: number, size: number): ScreenPoint => {
+          const p = new THREE.Vector3(d.x, d.y, d.z).multiplyScalar(R + lift);
+          const edge = p.clone().addScaledVector(right, size);
+          const hidden = isMoonOccluded(cam.position, p, R * 0.99);
+          p.project(cam);
+          edge.project(cam);
+          const sx = ((p.x + 1) / 2) * window.innerWidth;
+          const sy = ((1 - p.y) / 2) * window.innerHeight;
+          const ex = ((edge.x + 1) / 2) * window.innerWidth;
+          const ey = ((1 - edge.y) / 2) * window.innerHeight;
+          return { x: sx, y: sy, px: Math.hypot(ex - sx, ey - sy), hidden };
+        };
+        return {
+          ships: world.ships.map((sh) => project(sh.pos, 0.2, SHIP_LENGTH * SHIP_SCALE)),
+          harbors: world.harbors.map((h) =>
+            project(h.pos, 0.05, 2 * harborVisualRadius(h.radiusRad, R)),
+          ),
+          villagers: world.villagers.map((v) => project(v.pos, 0.3, VILLAGER_VISUAL_HEIGHT)),
+          villages: world.villages.map((v) => project(v.pos, 0.2, 2 * VILLAGE_RING_RADIUS)),
+          pearls: world.collectibles.map((c) => project(c.pos, 0.2, 2 * PEARL_RADIUS)),
         };
       },
       ships: () =>

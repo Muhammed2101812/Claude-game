@@ -8,18 +8,18 @@ export const LANTERN_HEIGHT = 0.82;
 /** Fener rengi: sıcak amber (docs/01 renk paleti). */
 export const LANTERN_COLOR_HEX = '#FFB547';
 
-interface Part {
+export interface Part {
   readonly geometry: THREE.BufferGeometry;
   readonly color: THREE.Color;
   readonly glow: number;
 }
 
-function part(geometry: THREE.BufferGeometry, hex: string, glow = 0): Part {
+export function part(geometry: THREE.BufferGeometry, hex: string, glow = 0): Part {
   return { geometry, color: new THREE.Color(hex), glow };
 }
 
 /** Parçaları tek indekssiz geometride birleştirir; köşe başına `aColor` ve `aGlow` yazar. */
-function mergeParts(parts: readonly Part[]): THREE.BufferGeometry {
+export function mergeParts(parts: readonly Part[]): THREE.BufferGeometry {
   const prepared = parts.map((p) => {
     const g = p.geometry.index ? p.geometry.toNonIndexed() : p.geometry;
     g.deleteAttribute('uv');
@@ -45,7 +45,7 @@ function mergeParts(parts: readonly Part[]): THREE.BufferGeometry {
   return merged;
 }
 
-function box(
+export function box(
   w: number,
   h: number,
   d: number,
