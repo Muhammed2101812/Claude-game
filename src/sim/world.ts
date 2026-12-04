@@ -2,7 +2,7 @@ import type { Level } from '../levels/schema';
 import { type CelestialBody, createMoonBody, setBodyTarget, stepBodies } from './bodies';
 import { createGoals, type GoalsState } from './goals';
 import { createHarbor, type Harbor } from './harbor';
-import { createShip, DEFAULT_SHIP_TUNING, type Ship, type ShipTuning } from './ship';
+import { createShip, stepShips, DEFAULT_SHIP_TUNING, type Ship, type ShipTuning } from './ship';
 import type { TerrainHeightFn } from './terrain';
 import { cross, dot, length, type Vec3 } from './vec3';
 
@@ -72,7 +72,7 @@ function angleBetween(a: Vec3, b: Vec3): number {
  * Dünyayı bir sabit adım ilerletir. Sıra sabittir:
  *   1. girdi   – Ay hedefleri işlenir, `moonTravelDeg` birikir
  *   2. cisimler – `stepBodies` (gecikmeli yön/genlik)
- *   3. gemiler  – (F2.1-G4)
+ *   3. gemiler  – `stepShips`
  *   4. limanlar – (F2.1-G5)
  *   5. hedefler – (F2.1-G5)
  * Kazanıldıktan sonra fizik sürer (animasyon için) ama hedefler ve sonuç dondurulmuştur.
@@ -91,6 +91,9 @@ export function tickWorld(world: World, input: WorldInput, dt: number): void {
 
   // 2. Cisimler
   stepBodies(world.bodies, dt);
+
+  // 3. Gemiler (sürüklenme, kıyı, gemi–gemi çarpışması)
+  stepShips(world.ships, world.bodies, world.terrain, world.tuning, dt);
 
   world.tick += 1;
 }
