@@ -16,3 +16,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Duman testi ekran görüntüleri
+screenshots/

@@ -26,6 +26,16 @@ export default tseslint.config(
     },
   },
   {
+    // Duman testi: Node'da çalışır ama page.evaluate içinde tarayıcı globallerini de kullanır.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+        ...globals.browser,
+      },
+    },
+  },
+  {
     // Mimari kural: src/sim/ three.js veya render/ui katmanını import edemez ve Math.random() kullanamaz.
     files: ['src/sim/**/*.ts'],
     rules: {
