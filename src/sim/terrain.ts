@@ -1,5 +1,17 @@
 import { createRng } from '../core/rng';
-import { clamp, DEG_TO_RAD, dot, latLonToDir, type Vec3 } from './vec3';
+import {
+  add,
+  clamp,
+  cross,
+  DEG_TO_RAD,
+  dot,
+  latLonToDir,
+  length,
+  normalize,
+  scale,
+  type Vec3,
+  vec3,
+} from './vec3';
 
 export interface SeabedConfig {
   readonly depth: number;
@@ -129,27 +141,77 @@ function createNoise3D(seed: number): (x: number, y: number, z: number) => numbe
 
 interface PreparedStamp {
   readonly center: Vec3;
+  /** Yalnızca kum dili: yayın bitiş noktası (birim yön). Yoksa damga dairesel (ada/resif). */
+  readonly end: Vec3 | null;
+  /** Yayın büyük çemberinin birim normali (yalnızca kum dili, yay dejenere değilse). */
+  readonly normal: Vec3 | null;
   readonly radiusRad: number;
   readonly height: number;
   readonly softness: number;
 }
 
+function prepareStamp(stamp: TerrainStamp): PreparedStamp {
+  const softness = clamp(stamp.softness ?? 0.45, 0.05, 1.0);
+  if (stamp.type === 'sandbar') {
+    const a = latLonToDir(stamp.from[0], stamp.from[1]);
+    const b = latLonToDir(stamp.to[0], stamp.to[1]);
+    const n = cross(a, b);
+    return {
+      center: a,
+      end: b,
+      normal: length(n) > 1e-9 ? normalize(n) : null,
+      // `width` tam genişliktir; maske yarıçapı yarısıdır.
+      radiusRad: Math.max(0.01, (stamp.width * DEG_TO_RAD) / 2),
+      height: stamp.height,
+      softness,
+    };
+  }
+  return {
+    center: latLonToDir(stamp.at[0], stamp.at[1]),
+    end: null,
+    normal: null,
+    radiusRad: Math.max(0.01, stamp.radius * DEG_TO_RAD),
+    height: stamp.height,
+    softness,
+  };
+}
+
+/**
+ * p noktasının damganın "iskeletine" açısal uzaklığı (radyan).
+ * Ada/resif için merkez noktası; kum dili için from–to büyük çember YAYI (segment, tam çember değil).
+ */
+function stampDistance(p: Vec3, s: PreparedStamp): number {
+  const toStart = Math.acos(clamp(dot(p, s.center), -1, 1));
+  if (s.end === null) {
+    return toStart;
+  }
+  const toEnd = Math.acos(clamp(dot(p, s.end), -1, 1));
+  const endpointDist = Math.min(toStart, toEnd);
+  if (s.normal === null) {
+    return endpointDist; // from ≈ to: yuvarlak uçlu nokta
+  }
+  // p'nin çember düzlemine izdüşümü yayın içinde mi? (a×q·n ≥ 0 ve q×b·n ≥ 0)
+  const off = dot(p, s.normal);
+  const q = vec3(p.x - s.normal.x * off, p.y - s.normal.y * off, p.z - s.normal.z * off);
+  if (dot(cross(s.center, q), s.normal) >= 0 && dot(cross(q, s.end), s.normal) >= 0) {
+    return Math.asin(clamp(Math.abs(off), 0, 1));
+  }
+  // Yay dışında: en yakın uç (yuvarlatılmış uç)
+  return endpointDist;
+}
+
 /**
  * Bölüm arazi yapılandırmasından tek kaynaklı terrainHeight(p) fonksiyonunu oluşturur.
  * Hem kara mesh'i hem R16F derinlik texture'ı hem de simülasyon bu fonksiyonu kullanır.
+ *
+ * Damgalar `Math.max` ile birleşir: ada/kum dili tabanı yükseltir; resif (negatif yükseklik)
+ * tabanı yükseltir ama deniz seviyesine çıkmaz ve hiçbir damga başka bir damgayı alçaltmaz.
  */
 export function createTerrainSampler(config: TerrainConfig): TerrainHeightFn {
   const noise3 = createNoise3D(config.seed);
   const { depth, noiseAmp, noiseFreq } = config.seabed;
 
-  // TODO(F2.1-G2): kum dili damgası bir sonraki commit'te eklenir.
-  const radial = config.stamps.filter((s): s is IslandStamp | ReefStamp => s.type !== 'sandbar');
-  const prepared: PreparedStamp[] = radial.map((stamp) => ({
-    center: latLonToDir(stamp.at[0], stamp.at[1]),
-    radiusRad: Math.max(0.01, stamp.radius * DEG_TO_RAD),
-    height: stamp.height,
-    softness: clamp(stamp.softness ?? 0.45, 0.05, 1.0),
-  }));
+  const prepared: PreparedStamp[] = config.stamps.map(prepareStamp);
 
   return (p: Vec3): number => {
     // 2 oktavlı yumuşak 3B gürültü
@@ -161,8 +223,7 @@ export function createTerrainSampler(config: TerrainConfig): TerrainHeightFn {
 
     for (let i = 0; i < prepared.length; i += 1) {
       const s = prepared[i]!;
-      const cosDist = clamp(dot(p, s.center), -1, 1);
-      const dist = Math.acos(cosDist);
+      const dist = stampDistance(p, s);
       if (dist >= s.radiusRad * 1.4) {
         continue;
       }
@@ -183,6 +244,34 @@ export function createTerrainSampler(config: TerrainConfig): TerrainHeightFn {
 
     return h;
   };
+}
+
+/** Bölümün `planet` ve `terrain` alanlarından arazi yükseklik fonksiyonunu üretir. */
+export function createTerrainFromLevel(level: {
+  readonly planet: { readonly seed: number; readonly seabed: SeabedConfig };
+  readonly terrain: readonly TerrainStamp[];
+}): TerrainHeightFn {
+  return createTerrainSampler({
+    seed: level.planet.seed,
+    seabed: level.planet.seabed,
+    stamps: level.terrain,
+  });
+}
+
+/**
+ * Arazi yüksekliğinin yüzey gradyanı: iki teğet yönde merkezi sonlu fark.
+ * `eps` açısal adımdır (radyan). Sonuç p'ye teğettir (p · sonuç = 0).
+ */
+export function terrainGradient(fn: TerrainHeightFn, p: Vec3, eps = 1e-3): Vec3 {
+  const helper = Math.abs(p.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0);
+  const t1 = normalize(cross(helper, p));
+  const t2 = cross(p, t1);
+  const c = Math.cos(eps);
+  const sn = Math.sin(eps);
+  const at = (t: Vec3, sign: number): number => fn(add(scale(p, c), scale(t, sign * sn)));
+  const g1 = (at(t1, 1) - at(t1, -1)) / (2 * eps);
+  const g2 = (at(t2, 1) - at(t2, -1)) / (2 * eps);
+  return add(scale(t1, g1), scale(t2, g2));
 }
 
 /**
