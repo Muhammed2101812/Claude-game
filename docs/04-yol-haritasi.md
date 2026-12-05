@@ -93,9 +93,9 @@ Faz 6  Yayın ve dağıtım     ▓▓
 ## Faz 4 – Cila ve MVP (~2 hafta)
 
 **Görevler**
-- [ ] Biyolüminesans (|dh/dt| tabanlı) ve plankton parçacıkları
-- [ ] Deniz feneri huzmesi, gemi fenerleri, köylü lambaları
-- [ ] Ses: ambiyans (gelgit hızına bağlı), müzik katmanları, geri bildirim sesleri
+- [x] Biyolüminesans (|dh/dt| tabanlı) ve plankton parçacıkları
+- [x] Deniz feneri huzmesi, gemi fenerleri, köylü lambaları
+- [x] Ses: ambiyans (gelgit hızına bağlı), müzik katmanları, geri bildirim sesleri
 - [ ] Menüler: ana ekran, bölüm seçimi (gezegen haritası), ayarlar
 - [ ] Kayıt sistemi (ilerleme, yıldızlar, ayarlar)
 - [ ] Kalite kademeleri + otomatik ayar

@@ -234,6 +234,22 @@ async function openPage(browser, baseUrl, query, { blockStorage = false } = {}) 
   return { context, page, errors, warnings };
 }
 
+/**
+ * Kayan yıldızın geometrisi ilk kez çizildiğinde GPU'ya yüklenir (renderer.info.memory +1). Bellek
+ * ölçümünün tabanı bu tek seferlik yüklemeye takılmasın diye yıldız önceden bir kez geçirilir.
+ */
+async function warmShootingStar(page) {
+  const count = () => page.evaluate(() => window.__gelgit.info().geometries);
+  const before = await count();
+  await page.evaluate(() => window.__gelgit.triggerShootingStar());
+  // Yükleme, yıldızın ilk çizildiği karede olur; yavaş yazılım çiziminde bekle (en çok ~12 sn).
+  for (let i = 0; i < 40; i += 1) {
+    await page.waitForTimeout(300);
+    if ((await count()) > before) break;
+  }
+  await page.waitForTimeout(1500);
+}
+
 const hook = (page, fn, ...args) =>
   page.evaluate(([name, a]) => window.__gelgit[name](...a), [fn, args]);
 
@@ -640,6 +656,7 @@ async function main() {
       const p = mem.page;
       const info = () => hook(p, 'info');
       await hook(p, 'sceneDrawCalls'); // varyant programları derlensin
+      await warmShootingStar(p);
       const base = await info();
       for (let i = 0; i < 20; i += 1) {
         await hook(p, 'restart');
@@ -680,6 +697,7 @@ async function main() {
       const p = memKoy.page;
       const info = () => hook(p, 'info');
       await hook(p, 'sceneDrawCalls');
+      await warmShootingStar(p);
       const base = await info();
       for (let i = 0; i < 20; i += 1) {
         await hook(p, 'restart');
