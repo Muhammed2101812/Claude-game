@@ -57,6 +57,18 @@ float noise3D(vec3 p) {
   return mix(nxy0, nxy1, f.z);
 }
 
+// Plankton gürültü alanını döndürmek için sabit dönüşler (sütun-öncelikli, ortonormal)
+const mat3 ROT_A = mat3(
+  0.7071, 0.4082, -0.5774,
+  -0.7071, 0.4082, -0.5774,
+  0.0, 0.8165, 0.5774
+);
+const mat3 ROT_B = mat3(
+  0.5774, -0.5774, 0.5774,
+  0.7887, 0.2113, -0.5774,
+  0.2113, 0.7887, 0.5774
+);
+
 void main() {
   vec3 unitDir = normalize(vUnitDir);
   vec2 uv = dirToEquirectUV(unitDir);
@@ -80,7 +92,12 @@ void main() {
   vec3 waveSampleA = unitDir * 19.0 + vec3(uTime * 0.24, -uTime * 0.16, uTime * 0.20);
   vec3 waveSampleB = unitDir * 39.0 + vec3(-uTime * 0.34, uTime * 0.28, -uTime * 0.22);
   float wA = noise3D(waveSampleA) - 0.5;
+#ifdef OCEAN_LOW
+  // Düşük kademe: tek dalgacık gürültüsü (ikinci gürültü kalktı)
+  float wB = 0.0;
+#else
   float wB = noise3D(waveSampleB) - 0.5;
+#endif
 
   float slopeScale = (uTideScale / max(uPlanetRadius, 1.0)) * 1.25;
   vec3 normal = normalize(
@@ -129,11 +146,18 @@ void main() {
   float foamMask = clamp((shoreEdge * 0.92 + outerRipple) * step(-0.04, depth), 0.0, 1.0);
   litColor = mix(litColor, uFoamColor * 1.08, foamMask);
 
-  // Biyolüminesans: |dh/dt| yüksekken (su hareket ederken) turkuaz plankton parıltısı
+#ifndef OCEAN_LOW
+  // Biyolüminesans: |dh/dt| yüksekken (su hızla değişen bölgelerde) seyrek turkuaz plankton benekleri.
+  // Gürültü alanı döndürülür ve iki oktav toplanır (eksen hizalı blok görünümü kırılır); eşik dar
+  // ve yoğunluk sınırlı tutulur. Düşük kademede bu gürültü hiç hesaplanmaz.
   float speed = abs(vDhDt);
-  float planktonNoise = noise3D(unitDir * 34.0 + vec3(0.0, uTime * 0.35, uTime * 0.2));
-  float biolum = smoothstep(0.18, 1.35, speed) * smoothstep(0.32, 0.85, planktonNoise);
+  vec3 planktonP = ROT_A * (unitDir * 34.0) + vec3(0.0, uTime * 0.35, uTime * 0.2);
+  vec3 planktonQ = ROT_B * (unitDir * 71.0) + vec3(uTime * 0.23, 0.0, -uTime * 0.31);
+  float planktonNoise = noise3D(planktonP) * 0.6 + noise3D(planktonQ) * 0.4;
+  float speckle = smoothstep(0.6, 0.78, planktonNoise);
+  float biolum = smoothstep(0.35, 1.9, speed) * speckle * 0.62;
   litColor += uBiolumColor * biolum * uBiolumIntensity;
+#endif
 
   // Su seviyesi önizleme konturu (Ay sürüklenirken varış kıyı çizgisini gösterir)
   if (uPreviewAlpha > 0.001) {

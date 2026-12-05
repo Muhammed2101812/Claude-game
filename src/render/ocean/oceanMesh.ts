@@ -72,10 +72,14 @@ export function createOceanMesh(
   };
 
   let currentDetail = quality.oceanDetail;
+  // Düşük kademe ucuz varyant kullanır: ikinci dalgacık gürültüsü ve plankton gürültüsü yok.
+  const variantDefines = (q: QualityPreset): Record<string, string> =>
+    q.tier === 'low' ? { OCEAN_LOW: '1' } : {};
   const material = new THREE.ShaderMaterial({
     vertexShader: injectTideChunk(oceanVertRaw),
     fragmentShader: injectTideChunk(oceanFragRaw),
     uniforms,
+    defines: variantDefines(quality),
   });
 
   const geometry = new THREE.IcosahedronGeometry(1, currentDetail);
@@ -122,6 +126,11 @@ export function createOceanMesh(
     },
     setQuality(nextQuality: QualityPreset): void {
       uniforms.uWaveSines.value = nextQuality.waveSines;
+      const wasLow = material.defines?.['OCEAN_LOW'] !== undefined;
+      if (wasLow !== (nextQuality.tier === 'low')) {
+        material.defines = variantDefines(nextQuality);
+        material.needsUpdate = true; // shader varyantı değişti: yeniden derle
+      }
       if (nextQuality.oceanDetail !== currentDetail) {
         currentDetail = nextQuality.oceanDetail;
         const oldGeo = mesh.geometry;

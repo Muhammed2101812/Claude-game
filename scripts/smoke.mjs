@@ -797,6 +797,32 @@ async function main() {
       await pwaContext.close();
     }
 
+    // 5c. Otomatik kalite: yazılım çizicide fps düşük → Orta'dan Düşük'e iner; elle seçim sabit kalır
+    log('Otomatik kalite ayarlayıcı');
+    {
+      const gov = await openPage(browser, baseUrl, 'governor&level=1-1');
+      const p = gov.page;
+      const start = await hook(p, 'qualityState');
+      check(start.auto, 'otomatik kalite: ayar "otomatik" iken ayarlayıcı açık olmalı');
+      let tier = start.tier;
+      for (let i = 0; i < 40 && tier === 'medium'; i += 1) {
+        await p.waitForTimeout(500);
+        tier = (await hook(p, 'qualityState')).tier;
+      }
+      check(tier === 'low', `otomatik kalite: yavaş çizicide Düşük beklenir, bulunan: ${tier}`);
+      await p.waitForTimeout(1500);
+      await shot(p, 'f43-quality-low');
+      await hook(p, 'setQualityTier', 'high');
+      await p.waitForTimeout(6000);
+      const manual = await hook(p, 'qualityState');
+      check(
+        manual.tier === 'high' && !manual.auto,
+        `elle seçilen kademe sabit kalmalı: ${JSON.stringify(manual)}`,
+      );
+      check(gov.errors.length === 0, `otomatik kalite: konsol hatası: ${gov.errors.join(' | ')}`);
+      await gov.context.close();
+    }
+
     // 6. Üçgen bütçesi (yüksek kalite) ve editörün prod paketinde olmaması
     log('Üçgen bütçesi ve editör dışlama');
     const tri = await openPage(browser, baseUrl, 'level=dev-koy');

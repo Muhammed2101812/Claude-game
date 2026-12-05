@@ -57,8 +57,8 @@ export function getQualityPreset(tier: QualityTier = DEFAULT_QUALITY_TIER): Qual
 }
 
 /**
- * Kalite ayarından (menü) kademeye. `auto`, F4.3'teki otomatik kalite ayarlayıcı gelene kadar
- * varsayılan kademeye eşlenir.
+ * Kalite ayarından (menü) kademeye. `auto` Orta ile başlar; sonra `qualityGovernor` gerekirse
+ * kademeyi düşürür (yükseltme otomatik yapılmaz).
  */
 export function resolveQualityTier(setting: 'auto' | QualityTier): QualityTier {
   return setting === 'auto' ? DEFAULT_QUALITY_TIER : setting;

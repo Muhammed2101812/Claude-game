@@ -7,6 +7,7 @@ import { createSoundscape } from '../core/soundscape';
 import { createInputController } from '../core/input';
 import { createGameLoop } from '../core/loop';
 import { getQualityPreset, resolveQualityTier, type QualityTier } from '../core/quality';
+import { createQualityGovernor } from '../core/qualityGovernor';
 import { getLevel, listDevLevels, listLevels } from '../levels/loader';
 import type { Level } from '../levels/schema';
 import { OrbitCameraController } from '../render/camera';
@@ -81,8 +82,10 @@ export interface GameHooks {
   screenInfo(): ScreenInfo;
   /** Yüzeydeki (enlem, boylam, arazi yüksekliği) noktasının ekran konumu (CSS px); ışık ölçümü içindir. */
   groundScreenPos(latDeg: number, lonDeg: number, height: number): { x: number; y: number };
-  /** Kalite kademesini değiştirir (test). */
+  /** Kalite kademesini değiştirir (test); otomatik ayarlayıcıyı kapatır. */
   setQualityTier(tier: QualityTier): void;
+  /** Etkin kalite kademesi ve otomatik ayarlayıcının durumu (teşhis). */
+  qualityState(): { tier: QualityTier; auto: boolean };
   /** Bir sonraki kare kayan yıldızı başlatır (test). */
   triggerShootingStar(): void;
   /** Ses durumu ve ayarları (teşhis). */
@@ -207,6 +210,12 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   let showDepthRings = true;
 
   const quality = getQualityPreset(tuning.qualityTier);
+  // Otomatik kalite: yalnızca ayar "otomatik" iken çalışır. Test kancaları (`?hooks`) kare hızını
+  // yazılım çiziciyle ölçtüğü için ayarlayıcı orada `?governor` verilmedikçe kapalıdır.
+  const governor = createQualityGovernor(
+    tuning.qualityTier,
+    save.settings().quality === 'auto' && (!wantsHooks || params.has('governor')),
+  );
   let gameRenderer: GameRenderer;
 
   try {
@@ -218,6 +227,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
         showStatus('Grafik bağlantısı kesildi, yeniden kuruluyor...');
       },
       onContextRestored: () => {
+        governor.grace();
         hideStatus();
         post.resize(window.innerWidth, Math.max(1, window.innerHeight));
         loop.start();
@@ -324,6 +334,9 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       if (patch.quality !== undefined) {
         save.updateSettings({ quality: patch.quality });
         tuning.qualityTier = resolveQualityTier(patch.quality);
+        // "Otomatik": Orta ile başlar ve yeniden ölçülür; elle seçilen kademe sabit kalır
+        if (patch.quality === 'auto') governor.reset(tuning.qualityTier, true);
+        else governor.setManual(tuning.qualityTier);
         applyQualityTier(tuning.qualityTier);
       }
       if (patch.reducedMotion !== undefined) {
@@ -707,7 +720,10 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
           onBloomIntensityChange: (intensity) => {
             post.setBloomIntensity(intensity);
           },
-          onQualityTierChange: applyQualityTier,
+          onQualityTierChange: (tier) => {
+            governor.setManual(tier);
+            applyQualityTier(tier);
+          },
           onColorsChange: (state) => {
             scene.background = new THREE.Color(state.skyZenith);
             sky.setColors(state.skyZenith, state.skyHorizon);
@@ -788,6 +804,11 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       }
     },
     onRender: (alpha: number, frameDt: number): void => {
+      const droppedTo = governor.update(frameDt);
+      if (droppedTo !== null) {
+        tuning.qualityTier = droppedTo;
+        applyQualityTier(droppedTo);
+      }
       orbitCamera.update(frameDt, input.isDraggingCamera);
 
       // Ay görseli oyuncunun sürüklediği hedef konumu takip ederken,
@@ -923,8 +944,10 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       },
       setQualityTier: (tier) => {
         tuning.qualityTier = tier;
+        governor.setManual(tier);
         applyQualityTier(tier);
       },
+      qualityState: () => ({ tier: tuning.qualityTier, auto: governor.enabled }),
       groundScreenPos: (latDeg, lonDeg, height) => {
         const d = latLonToDir(latDeg, lonDeg);
         const p = new THREE.Vector3(d.x, d.y, d.z).multiplyScalar(
