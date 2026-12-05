@@ -114,6 +114,8 @@ export class OrbitCameraController {
   private isResetting = false;
   /** Kendiliğinden dönüş hızı (rad/sn); ana ekran arka planı için. 0 = kapalı. */
   autoRotate = 0;
+  /** Azaltılmış hareket: sürükleme bırakılınca kamera süzülmez (atalet yok). */
+  reducedMotion = false;
 
   private readonly minElevation = 0.2;
   private readonly maxElevation = 1.25;
@@ -178,6 +180,11 @@ export class OrbitCameraController {
     );
 
     // Atalet hızını yumuşatarak kaydet
+    if (this.reducedMotion) {
+      this.velAzimuth = 0;
+      this.velElevation = 0;
+      return;
+    }
     this.velAzimuth = THREE.MathUtils.lerp(this.velAzimuth, dAz * 60, 0.45);
     this.velElevation = THREE.MathUtils.lerp(this.velElevation, dEl * 60, 0.45);
   }

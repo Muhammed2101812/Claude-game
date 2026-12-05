@@ -12,11 +12,9 @@ import { hasMelodyLayer, melodyGapRange } from '../src/core/music';
 import { createSoundscape } from '../src/core/soundscape';
 import { tideActivity } from '../src/game/audioDirector';
 import { createMoonBody } from '../src/sim/bodies';
-import { FakeAudioContext, FakeDoc, MemoryStorage } from './fakeAudio';
+import { FakeAudioContext, FakeDoc } from './fakeAudio';
 
 function setup(settings: { music: boolean; sfx: boolean }) {
-  const storage = new MemoryStorage();
-  storage.setItem('gelgit.audio.v1', JSON.stringify(settings));
   const doc = new FakeDoc();
   let ctx!: FakeAudioContext;
   const engine = createAudioEngine({
@@ -24,7 +22,7 @@ function setup(settings: { music: boolean; sfx: boolean }) {
       ctx = new FakeAudioContext();
       return ctx as unknown as AudioContext;
     },
-    storage,
+    settings,
     doc,
   });
   const soundscape = createSoundscape(engine);

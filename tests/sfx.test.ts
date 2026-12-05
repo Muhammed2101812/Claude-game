@@ -4,7 +4,7 @@ import { createSfx, type SfxEvent } from '../src/core/sfx';
 import { createAudioDirector } from '../src/game/audioDirector';
 import { createWorld } from '../src/sim/world';
 import type { Villager } from '../src/sim/villager';
-import { FakeAudioContext, FakeDoc, MemoryStorage } from './fakeAudio';
+import { FakeAudioContext, FakeDoc } from './fakeAudio';
 import { makeLevel, terrainOf } from './helpers';
 
 const ALL_EVENTS: SfxEvent[] = [
@@ -18,15 +18,13 @@ const ALL_EVENTS: SfxEvent[] = [
 ];
 
 function setupSfx(settings: { music: boolean; sfx: boolean }) {
-  const storage = new MemoryStorage();
-  storage.setItem('gelgit.audio.v1', JSON.stringify(settings));
   let ctx!: FakeAudioContext;
   const engine = createAudioEngine({
     createContext: () => {
       ctx = new FakeAudioContext();
       return ctx as unknown as AudioContext;
     },
-    storage,
+    settings,
     doc: new FakeDoc(),
   });
   engine.unlock();
@@ -49,7 +47,7 @@ describe('geri bildirim sesleri', () => {
   });
 
   it('bağlam kurulmadan çağrı sessizce atlanır', () => {
-    const engine = createAudioEngine({ doc: null, storage: null });
+    const engine = createAudioEngine({ doc: null });
     expect(() => createSfx(engine).play('pearl')).not.toThrow();
   });
 

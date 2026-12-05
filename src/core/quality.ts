@@ -55,3 +55,11 @@ export const DEFAULT_QUALITY_TIER: QualityTier = 'medium';
 export function getQualityPreset(tier: QualityTier = DEFAULT_QUALITY_TIER): QualityPreset {
   return QUALITY_PRESETS[tier];
 }
+
+/**
+ * Kalite ayarından (menü) kademeye. `auto`, F4.3'teki otomatik kalite ayarlayıcı gelene kadar
+ * varsayılan kademeye eşlenir.
+ */
+export function resolveQualityTier(setting: 'auto' | QualityTier): QualityTier {
+  return setting === 'auto' ? DEFAULT_QUALITY_TIER : setting;
+}

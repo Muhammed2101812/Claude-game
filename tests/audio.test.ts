@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AUDIO_SETTINGS_KEY,
   DEFAULT_AUDIO_SETTINGS,
   createAudioEngine,
   defaultCreateContext,
-  loadAudioSettings,
-  saveAudioSettings,
+  type AudioSettings,
 } from '../src/core/audio';
-import { FakeAudioContext, FakeDoc, MemoryStorage } from './fakeAudio';
+import { FakeAudioContext, FakeDoc } from './fakeAudio';
 
-function makeEngine(opts: { storage?: MemoryStorage | null } = {}) {
+function makeEngine(
+  opts: { settings?: AudioSettings; onChange?: (s: AudioSettings) => void } = {},
+) {
   const doc = new FakeDoc();
   const contexts: FakeAudioContext[] = [];
   const engine = createAudioEngine({
@@ -18,64 +18,47 @@ function makeEngine(opts: { storage?: MemoryStorage | null } = {}) {
       contexts.push(c);
       return c as unknown as AudioContext;
     },
-    storage: opts.storage === undefined ? new MemoryStorage() : opts.storage,
+    ...(opts.settings ? { settings: opts.settings } : {}),
+    ...(opts.onChange ? { onSettingsChange: opts.onChange } : {}),
     doc,
   });
   return { engine, doc, contexts };
 }
 
-describe('ses ayarları (kalıcılık)', () => {
+describe('ses ayarları (kayıtla köprü)', () => {
   it('varsayılan: müzik ve efekt açık', () => {
-    expect(loadAudioSettings(new MemoryStorage())).toEqual(DEFAULT_AUDIO_SETTINGS);
     expect(DEFAULT_AUDIO_SETTINGS).toEqual({ music: true, sfx: true });
+    expect(makeEngine().engine.settings()).toEqual(DEFAULT_AUDIO_SETTINGS);
   });
 
-  it('kaydedilen ayarlar geri okunur', () => {
-    const s = new MemoryStorage();
-    saveAudioSettings({ music: false, sfx: true }, s);
-    expect(s.getItem(AUDIO_SETTINGS_KEY)).toBe('{"music":false,"sfx":true}');
-    expect(loadAudioSettings(s)).toEqual({ music: false, sfx: true });
+  it('başlangıç ayarı dışarıdan verilir; değişiklik onSettingsChange ile bildirilir', () => {
+    const seen: AudioSettings[] = [];
+    const { engine } = makeEngine({
+      settings: { music: false, sfx: true },
+      onChange: (s) => seen.push(s),
+    });
+    expect(engine.settings()).toEqual({ music: false, sfx: true });
+    engine.setMusicEnabled(false); // değişmedi: bildirim yok
+    expect(seen).toHaveLength(0);
+    engine.setSfxEnabled(false);
+    expect(seen).toEqual([{ music: false, sfx: false }]);
   });
 
-  it('bozuk veya eksik veri varsayılana düşer, tipi yanlış alan atlanır', () => {
-    const s = new MemoryStorage();
-    s.setItem(AUDIO_SETTINGS_KEY, '{bozuk');
-    expect(loadAudioSettings(s)).toEqual(DEFAULT_AUDIO_SETTINGS);
-    s.setItem(AUDIO_SETTINGS_KEY, '[1,2]');
-    expect(loadAudioSettings(s)).toEqual(DEFAULT_AUDIO_SETTINGS);
-    s.setItem(AUDIO_SETTINGS_KEY, '{"music":"hayır","sfx":false}');
-    expect(loadAudioSettings(s)).toEqual({ music: true, sfx: false });
-  });
-
-  it('depolama yok ya da erişim hata veriyorsa çökmez', () => {
-    expect(loadAudioSettings(null)).toEqual(DEFAULT_AUDIO_SETTINGS);
-    const throwing = {
-      getItem(): string | null {
-        throw new Error('SecurityError');
-      },
-      setItem(): void {
+  it('bildirim dinleyicisi hata fırlatırsa motor çökmez', () => {
+    const { engine } = makeEngine({
+      onChange: () => {
         throw new Error('QuotaExceededError');
       },
-    };
-    expect(loadAudioSettings(throwing)).toEqual(DEFAULT_AUDIO_SETTINGS);
-    expect(() => saveAudioSettings({ music: false, sfx: false }, throwing)).not.toThrow();
-    expect(() => saveAudioSettings({ music: false, sfx: false }, null)).not.toThrow();
-  });
-
-  it('motor ayar değişimini kaydeder ve yeni motor aynı ayarı okur', () => {
-    const storage = new MemoryStorage();
-    const a = makeEngine({ storage });
-    a.engine.setMusicEnabled(false);
-    expect(a.engine.settings()).toEqual({ music: false, sfx: true });
-    const b = makeEngine({ storage });
-    expect(b.engine.settings()).toEqual({ music: false, sfx: true });
+    });
+    expect(() => engine.setMusicEnabled(false)).not.toThrow();
+    expect(engine.settings().music).toBe(false);
   });
 });
 
 describe('ses motoru (G2)', () => {
   it('AudioContext olmayan ortamda (Node) modül yüklenir ve motor sessiz çalışır', () => {
     expect(defaultCreateContext()).toBeNull();
-    const engine = createAudioEngine({ doc: null, storage: null });
+    const engine = createAudioEngine({ doc: null });
     expect(() => engine.unlock()).not.toThrow();
     expect(engine.available).toBe(false);
     expect(engine.isRunning()).toBe(false);
@@ -90,7 +73,6 @@ describe('ses motoru (G2)', () => {
         throw new Error('NotSupportedError');
       },
       doc: null,
-      storage: null,
     });
     expect(() => engine.unlock()).not.toThrow();
     expect(engine.available).toBe(false);

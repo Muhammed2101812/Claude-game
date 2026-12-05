@@ -404,9 +404,9 @@ async function main() {
       check((await page.locator('.win-star').count()) === 3, `${id}: üç yıldız yuvası görünmeli`);
       await shot(page, `${id}-won`);
 
-      const stored = await page.evaluate(() => localStorage.getItem('gelgit.progress.v1'));
+      const stored = await page.evaluate(() => localStorage.getItem('gelgit.save.v1'));
       check(
-        stored !== null && JSON.parse(stored)[id] === STARS[id],
+        stored !== null && JSON.parse(stored).stars[id] === STARS[id],
         `${id}: ilerleme localStorage'a yazılmadı (${stored})`,
       );
 

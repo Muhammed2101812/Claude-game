@@ -1,6 +1,15 @@
+import type { QualitySetting } from '../core/save';
 import type { MapChapter, MapSlot } from '../game/levelSelect';
 import { STAR_SLOT_COUNT } from '../game/starSlots';
 import { el } from './dom';
+
+/** Ayarlar ekranının gösterdiği değerler (azaltılmış hareket etkin değeriyle). */
+export interface SettingsView {
+  readonly music: boolean;
+  readonly sfx: boolean;
+  readonly quality: QualitySetting;
+  readonly reducedMotion: boolean;
+}
 
 export interface MenusCallbacks {
   /** "Başla" / "Devam et": oyuna gir. */
@@ -11,6 +20,12 @@ export interface MenusCallbacks {
   onPickLevel: (id: string) => void;
   /** Bölümler ekranından ana ekrana dönüş. */
   onBack: () => void;
+  /** Ayarlar ekranı açıldı: güncel değerler. */
+  onOpenSettings: () => SettingsView;
+  /** Bir ayar değişti; güncel değerler döner. */
+  onChangeSetting: (patch: Partial<SettingsView>) => SettingsView;
+  /** "İlerlemeyi sıfırla" onaylandı. */
+  onResetProgress: () => void;
 }
 
 export interface MainMenuInfo {
@@ -22,6 +37,8 @@ export interface Menus {
   showMain(info: MainMenuInfo): void;
   /** Bölüm seçimi ekranını verilen haritayla gösterir. */
   showLevels(map: readonly MapChapter[]): void;
+  /** Ayarlar ekranını gösterir. */
+  showSettings(view: SettingsView): void;
   /** Tüm menü ekranlarını gizler (oyuna geçerken). */
   hide(): void;
   readonly isOpen: boolean;
@@ -47,6 +64,10 @@ export function createMenus(parent: HTMLElement, callbacks: MenusCallbacks): Men
   levelsBtn.type = 'button';
   levelsBtn.textContent = 'Bölümler';
   levelsBtn.addEventListener('click', callbacks.onOpenLevels);
+  const settingsBtn = el('button', 'menu-btn', secondary);
+  settingsBtn.type = 'button';
+  settingsBtn.textContent = 'Ayarlar';
+  settingsBtn.addEventListener('click', () => api.showSettings(callbacks.onOpenSettings()));
 
   // --- Bölüm seçimi ---
   const levelsScreen = el('div', 'menu menu-levels', parent);
@@ -62,6 +83,102 @@ export function createMenus(parent: HTMLElement, callbacks: MenusCallbacks): Men
   const levelsTitle = el('h2', 'menu-heading', levelsHeader);
   levelsTitle.textContent = 'Bölümler';
   const scroll = el('div', 'menu-scroll', levelsScreen);
+
+  // --- Ayarlar ---
+  const settingsScreen = el('div', 'menu menu-levels menu-settings', parent);
+  settingsScreen.hidden = true;
+  settingsScreen.setAttribute('role', 'region');
+  settingsScreen.setAttribute('aria-label', 'Ayarlar');
+  const settingsHeader = el('div', 'menu-header', settingsScreen);
+  const settingsBack = el('button', 'menu-back', settingsHeader);
+  settingsBack.type = 'button';
+  settingsBack.setAttribute('aria-label', 'Geri');
+  settingsBack.textContent = '←';
+  settingsBack.addEventListener('click', callbacks.onBack);
+  const settingsTitle = el('h2', 'menu-heading', settingsHeader);
+  settingsTitle.textContent = 'Ayarlar';
+  const settingsBody = el('div', 'menu-scroll settings-body', settingsScreen);
+
+  const QUALITY_LABELS: readonly [QualitySetting, string][] = [
+    ['auto', 'Otomatik'],
+    ['low', 'Düşük'],
+    ['medium', 'Orta'],
+    ['high', 'Yüksek'],
+  ];
+
+  const renderSettings = (view: SettingsView): void => {
+    settingsBody.replaceChildren();
+    const change = (patch: Partial<SettingsView>): void => {
+      renderSettings(callbacks.onChangeSetting(patch));
+    };
+    // Açık/kapalı anahtarı: durum metinle de yazılır (yalnızca renk değil).
+    const toggleRow = (
+      label: string,
+      on: boolean,
+      patch: (next: boolean) => Partial<SettingsView>,
+    ): void => {
+      const row = el('div', 'setting-row', settingsBody);
+      const text = el('span', 'setting-label', row);
+      text.textContent = label;
+      const btn = el('button', `setting-toggle${on ? ' is-on' : ''}`, row);
+      btn.type = 'button';
+      btn.setAttribute('role', 'switch');
+      btn.setAttribute('aria-checked', String(on));
+      btn.setAttribute('aria-label', label);
+      btn.textContent = on ? '✓ Açık' : '✕ Kapalı';
+      btn.addEventListener('click', () => change(patch(!on)));
+    };
+    toggleRow('Müzik', view.music, (v) => ({ music: v }));
+    toggleRow('Efektler', view.sfx, (v) => ({ sfx: v }));
+
+    const qRow = el('div', 'setting-row is-column', settingsBody);
+    const qLabel = el('span', 'setting-label', qRow);
+    qLabel.textContent = 'Kalite';
+    const seg = el('div', 'setting-segment', qRow);
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Kalite');
+    for (const [value, label] of QUALITY_LABELS) {
+      const active = view.quality === value;
+      const b = el('button', `setting-seg-btn${active ? ' is-active' : ''}`, seg);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(active));
+      b.textContent = active ? `✓ ${label}` : label;
+      b.addEventListener('click', () => change({ quality: value }));
+    }
+
+    toggleRow('Azaltılmış hareket', view.reducedMotion, (v) => ({ reducedMotion: v }));
+
+    const resetRow = el('div', 'setting-row is-column', settingsBody);
+    const resetBtn = el('button', 'menu-btn is-danger', resetRow);
+    resetBtn.type = 'button';
+    resetBtn.textContent = 'İlerlemeyi sıfırla';
+    const confirm = el('div', 'setting-confirm', resetRow);
+    confirm.hidden = true;
+    confirm.setAttribute('role', 'alertdialog');
+    const question = el('p', 'setting-confirm-text', confirm);
+    question.textContent = 'Tüm ilerleme ve yıldızlar silinsin mi?';
+    const confirmButtons = el('div', 'menu-secondary', confirm);
+    const yes = el('button', 'menu-btn is-danger', confirmButtons);
+    yes.type = 'button';
+    yes.textContent = 'Evet, sil';
+    const no = el('button', 'menu-btn', confirmButtons);
+    no.type = 'button';
+    no.textContent = 'Vazgeç';
+    resetBtn.addEventListener('click', () => {
+      confirm.hidden = false;
+      resetBtn.hidden = true;
+    });
+    no.addEventListener('click', () => {
+      confirm.hidden = true;
+      resetBtn.hidden = false;
+    });
+    yes.addEventListener('click', () => {
+      callbacks.onResetProgress();
+      confirm.hidden = true;
+      resetBtn.hidden = false;
+      resetBtn.textContent = '✓ İlerleme sıfırlandı';
+    });
+  };
 
   const renderSlot = (slot: MapSlot, parentEl: HTMLElement): void => {
     const card = el('button', `level-card is-${slot.status}`, parentEl);
@@ -86,10 +203,11 @@ export function createMenus(parent: HTMLElement, callbacks: MenusCallbacks): Men
     }
   };
 
-  return {
+  const api: Menus = {
     showMain(info: MainMenuInfo): void {
       start.textContent = info.canContinue ? 'Devam et' : 'Başla';
       levelsScreen.hidden = true;
+      settingsScreen.hidden = true;
       main.hidden = false;
     },
     showLevels(map: readonly MapChapter[]): void {
@@ -102,19 +220,30 @@ export function createMenus(parent: HTMLElement, callbacks: MenusCallbacks): Men
         for (const slot of chapter.slots) renderSlot(slot, grid);
       }
       main.hidden = true;
+      settingsScreen.hidden = true;
       levelsScreen.hidden = false;
       scroll.scrollTop = 0;
+    },
+    showSettings(view: SettingsView): void {
+      renderSettings(view);
+      main.hidden = true;
+      levelsScreen.hidden = true;
+      settingsScreen.hidden = false;
+      settingsBody.scrollTop = 0;
     },
     hide(): void {
       main.hidden = true;
       levelsScreen.hidden = true;
+      settingsScreen.hidden = true;
     },
     get isOpen(): boolean {
-      return !main.hidden || !levelsScreen.hidden;
+      return !main.hidden || !levelsScreen.hidden || !settingsScreen.hidden;
     },
     dispose(): void {
       main.remove();
       levelsScreen.remove();
+      settingsScreen.remove();
     },
   };
+  return api;
 }

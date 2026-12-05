@@ -4,14 +4,13 @@
  * - Tek bir `AudioContext`; iOS için ilk kullanıcı dokunuşunda yaratılır ve `resume()` edilir.
  * - Kanallar: master → (müzik, efekt); her biri kendi `GainNode`'u.
  * - Sekme gizlenince ses kısılır ve bağlam askıya alınır; geri gelince açılır.
- * - Ayarlar (müzik/efekt açık-kapalı) `localStorage`'a yazılır; tüm erişim try/catch içindedir.
+ * - Ayarlar (müzik/efekt açık-kapalı) kalıcı değildir burada: başlangıç değeri dışarıdan verilir, değişince
+ *   `onSettingsChange` çağrılır; kalıcılık tek kayıtta (`core/save.ts`, `gelgit.save.v1`) tutulur.
  * - `AudioContext` yoksa (Node, eski tarayıcı) ya da hata verirse oyun sessiz ama sorunsuz sürer.
  *
  * Bu modül sim'e ya da render'a yazmaz; yalnızca onlardan okunan değerleri (gelgit hızı, olaylar)
  * sese çevirir ve sim zamanlamasını etkilemez.
  */
-
-export const AUDIO_SETTINGS_KEY = 'gelgit.audio.v1';
 
 export interface AudioSettings {
   readonly music: boolean;
@@ -19,48 +18,6 @@ export interface AudioSettings {
 }
 
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = { music: true, sfx: true };
-
-export interface AudioStorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-/** Tarayıcı depolamasını güvenle alır; erişim bile hata verirse (ya da Node'da) null. */
-export function getAudioStorage(): AudioStorageLike | null {
-  try {
-    return typeof window !== 'undefined' ? window.localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Kayıtlı ayarları okur; depolama yoksa, bozuksa ya da erişim hata verirse varsayılanlar. */
-export function loadAudioSettings(storage: AudioStorageLike | null): AudioSettings {
-  try {
-    const text = storage?.getItem(AUDIO_SETTINGS_KEY);
-    if (!text) return DEFAULT_AUDIO_SETTINGS;
-    const raw: unknown = JSON.parse(text);
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-      return DEFAULT_AUDIO_SETTINGS;
-    }
-    const r = raw as Record<string, unknown>;
-    return {
-      music: typeof r['music'] === 'boolean' ? r['music'] : DEFAULT_AUDIO_SETTINGS.music,
-      sfx: typeof r['sfx'] === 'boolean' ? r['sfx'] : DEFAULT_AUDIO_SETTINGS.sfx,
-    };
-  } catch {
-    return DEFAULT_AUDIO_SETTINGS;
-  }
-}
-
-/** Ayarları yazar; yazılamazsa (gizli sekme, kota) sessizce yok sayar. */
-export function saveAudioSettings(settings: AudioSettings, storage: AudioStorageLike | null): void {
-  try {
-    storage?.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(settings));
-  } catch {
-    // Kayıt yazılamadı: ayar bellekte geçerli kalır.
-  }
-}
 
 /** Bu ortamda bir `AudioContext` kurucusu var mı? Yoksa null. */
 export function defaultCreateContext(): AudioContext | null {
@@ -86,7 +43,10 @@ export interface AudioDocLike {
 export interface AudioEngineOptions {
   /** Bağlam kurucusu; testte taklit verilir. Varsayılan: gerçek `AudioContext`. */
   readonly createContext?: () => AudioContext | null;
-  readonly storage?: AudioStorageLike | null;
+  /** Başlangıç ayarları (kayıttan); verilmezse varsayılanlar. */
+  readonly settings?: AudioSettings;
+  /** Ayar değişince çağrılır (kayda yazmak için). */
+  readonly onSettingsChange?: (settings: AudioSettings) => void;
   /** Kullanıcı dokunuşu ve `visibilitychange` için belge; Node'da null/undefined. */
   readonly doc?: AudioDocLike | null;
 }
@@ -124,10 +84,9 @@ export interface AudioEngine {
 
 export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine {
   const createContext = options.createContext ?? defaultCreateContext;
-  const storage = options.storage === undefined ? getAudioStorage() : options.storage;
   const doc = options.doc === undefined ? defaultDoc() : options.doc;
 
-  let current: AudioSettings = loadAudioSettings(storage);
+  let current: AudioSettings = options.settings ?? DEFAULT_AUDIO_SETTINGS;
   let ctx: AudioContext | null = null;
   let masterGain: GainNode | null = null;
   let musicGain: GainNode | null = null;
@@ -233,7 +192,11 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
   const setSettings = (next: AudioSettings): void => {
     if (next.music === current.music && next.sfx === current.sfx) return;
     current = next;
-    saveAudioSettings(current, storage);
+    try {
+      options.onSettingsChange?.(current);
+    } catch {
+      // Kayıt hatası sesi bozmamalı.
+    }
     applyChannelGains();
     notify();
   };

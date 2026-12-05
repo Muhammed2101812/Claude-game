@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { PrototypeTuningState } from '../core/debug';
 import { createAudioEngine } from '../core/audio';
+import { createSave } from '../core/save';
 import { createSfx } from '../core/sfx';
 import { createSoundscape } from '../core/soundscape';
 import { createInputController } from '../core/input';
 import { createGameLoop } from '../core/loop';
-import { DEFAULT_QUALITY_TIER, getQualityPreset, type QualityTier } from '../core/quality';
+import { getQualityPreset, resolveQualityTier, type QualityTier } from '../core/quality';
 import { getLevel, listDevLevels, listLevels } from '../levels/loader';
 import type { Level } from '../levels/schema';
 import { OrbitCameraController } from '../render/camera';
@@ -28,10 +29,9 @@ import { SHIP_SCALE } from '../render/ships/worldVisuals';
 import { SHIP_LENGTH } from '../render/ships/shipGeometry';
 import { latLonToDir, type Vec3 } from '../sim/vec3';
 import { createHud, type GoalCounter } from '../ui/hud';
-import { createMenus } from '../ui/menus';
+import { createMenus, type SettingsView } from '../ui/menus';
 import { createAudioDirector, tideActivity } from './audioDirector';
 import { buildLevelMap, chooseLevel, nextLevelInOrder } from './levelSelect';
-import { createProgress } from './progress';
 import { buildStarSlots } from './starSlots';
 import { createLevelSession, type LevelSession } from './session';
 
@@ -171,6 +171,9 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     return null;
   }
 
+  // Tek kayıt (ilerleme + ayarlar); depolama yoksa bellekte çalışır.
+  const save = createSave();
+
   const tuning: PrototypeTuningState = {
     amp: 1.0,
     tideScale: 0.85,
@@ -178,7 +181,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     depthFalloff: 1.45,
     biolumIntensity: 0.72,
     bloomIntensity: 0.68,
-    qualityTier: DEFAULT_QUALITY_TIER,
+    qualityTier: resolveQualityTier(save.settings().quality),
     deepColor: '#0E3B5C',
     shallowColor: '#3FC1C9',
     foamColor: '#E8F1F2',
@@ -252,13 +255,15 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   post.resize(window.innerWidth, window.innerHeight);
 
   // --- Ses: tek AudioContext, ilk dokunuşta kurulur (iOS); sim'den yalnızca okur ---
-  const audio = createAudioEngine();
+  const audio = createAudioEngine({
+    settings: { music: save.settings().music, sfx: save.settings().sfx },
+    onSettingsChange: (s) => save.updateSettings({ music: s.music, sfx: s.sfx }),
+  });
   const soundscape = createSoundscape(audio);
   const sfx = createSfx(audio);
   const audioDirector = createAudioDirector((event) => sfx.play(event));
 
   // --- HUD ve ilerleme ---
-  const progress = createProgress();
   const hud = createHud(uiRoot, {
     onRestart: () => restartLevel(),
     onAgain: () => restartLevel(),
@@ -296,13 +301,58 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       if (level) startLevel(level);
     },
     onBack: () => menus.showMain({ canContinue: hasProgress() }),
+    onOpenSettings: () => settingsView(),
+    onChangeSetting: (patch) => {
+      if (patch.music !== undefined) {
+        audio.setMusicEnabled(patch.music); // kayda onSettingsChange yazar
+      }
+      if (patch.sfx !== undefined) {
+        audio.setSfxEnabled(patch.sfx);
+      }
+      if (patch.quality !== undefined) {
+        save.updateSettings({ quality: patch.quality });
+        tuning.qualityTier = resolveQualityTier(patch.quality);
+        applyQualityTier(tuning.qualityTier);
+      }
+      if (patch.reducedMotion !== undefined) {
+        save.updateSettings({ reducedMotion: patch.reducedMotion });
+        applyReducedMotion();
+      }
+      return settingsView();
+    },
+    onResetProgress: () => save.resetProgress(),
   });
+  /** Azaltılmış hareket: oyuncu seçtiyse o, seçmediyse sistem tercihi. */
+  const effectiveReducedMotion = (): boolean => {
+    const chosen = save.settings().reducedMotion;
+    if (chosen !== null) return chosen;
+    try {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
+    }
+  };
+  const settingsView = (): SettingsView => {
+    const st = save.settings();
+    return {
+      music: st.music,
+      sfx: st.sfx,
+      quality: st.quality,
+      reducedMotion: effectiveReducedMotion(),
+    };
+  };
+  const applyReducedMotion = (): void => {
+    const on = effectiveReducedMotion();
+    orbitCamera.reducedMotion = on;
+    shootingStar.mesh.visible = false;
+    document.documentElement.classList.toggle('reduce-motion', on);
+  };
   const openLevels = (): void => {
     menus.showLevels(
       buildLevelMap(
         levels,
-        (id) => progress.getBest(id),
-        (id) => progress.isCleared(id),
+        (id) => save.getBest(id),
+        (id) => save.isCleared(id),
         isDebug,
       ),
     );
@@ -397,10 +447,15 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     resetHud();
   };
 
-  /** Kaydedilmiş ilerlemeye göre "Devam et" bölümü: ilk kazanılmamış bölüm. */
-  const hasProgress = (): boolean => levels.some((l) => progress.isCleared(l.id));
-  const continueLevel = (): Level =>
-    levels.find((l) => !progress.isCleared(l.id)) ?? levels[levels.length - 1] ?? firstLevel;
+  /** Kayıtlı ilerleme var mı? (Varsa ana ekranda "Başla" yerine "Devam et" yazar.) */
+  const hasProgress = (): boolean =>
+    save.lastLevel() !== null || levels.some((l) => save.isCleared(l.id));
+  /** "Devam et": son oynanan bölüm; kazanılmışsa sıradaki. Kayıt yoksa ilk kazanılmamış bölüm. */
+  const continueLevel = (): Level => {
+    const last = levels.find((l) => l.id === save.lastLevel());
+    if (last) return save.isCleared(last.id) ? (nextLevelInOrder(levels, last) ?? last) : last;
+    return levels.find((l) => !save.isCleared(l.id)) ?? levels[levels.length - 1] ?? firstLevel;
+  };
 
   /** Menüden (ya da bölümler arası) oyuna geçer ve bölümü baştan yükler. */
   const startLevel = (level: Level): void => {
@@ -408,6 +463,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     menus.hide();
     hud.setVisible(true);
     orbitCamera.autoRotate = 0;
+    save.setLastLevel(level.id);
     loadLevel(level);
   };
 
@@ -435,7 +491,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     const world = session.world;
     const slots = buildStarSlots(world.goals);
     const earned = world.stars ?? 0;
-    progress.submit(session.level.id, earned);
+    save.submit(session.level.id, earned);
     soundscape.playResolve();
     input.setMoonDragEnabled(false);
     hud.showWin({
@@ -497,6 +553,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   });
 
   loadLevel(firstLevel);
+  applyReducedMotion();
   if (mode === 'menu') enterMenu();
 
   const applyQualityTier = (tier: QualityTier): void => {
@@ -627,7 +684,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
 
       fillLight.position.copy(orbitCamera.camera.position);
       sky.update(elapsedSec, moonVisual.renderDir);
-      shootingStar.update(frameDt, orbitCamera.camera);
+      if (!orbitCamera.reducedMotion) shootingStar.update(frameDt, orbitCamera.camera);
       soundscape.update(tideActivity(session.world.bodies));
       session.render({
         elapsedSec,
