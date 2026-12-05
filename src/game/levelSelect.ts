@@ -40,3 +40,65 @@ export function nextLevelOf(levels: readonly Level[], current: Level): Level {
   }
   return next;
 }
+
+/** Sonraki bölüm; sonuncudan sonra (ya da bölüm listede yoksa listenin başından başlamak yerine) null. */
+export function nextLevelInOrder(levels: readonly Level[], current: Level): Level | null {
+  const i = levels.findIndex((l) => l.id === current.id);
+  return i < 0 ? null : (levels[i + 1] ?? null);
+}
+
+/** Bölüm başına yuva sayısı (henüz yazılmamış bölümler "yakında" olarak görünür). */
+export const CHAPTER_SLOT_COUNTS: Readonly<Record<number, number>> = { 1: 8, 2: 10 };
+
+export interface MapSlot {
+  readonly id: string;
+  /** Bölüm verisi; henüz yazılmamış yuvada null ("yakında"). */
+  readonly level: Level | null;
+  readonly name: string;
+  /** En iyi yıldız sayısı (0–3). */
+  readonly stars: number;
+  readonly cleared: boolean;
+  readonly status: 'open' | 'locked' | 'soon';
+}
+
+export interface MapChapter {
+  readonly chapter: number;
+  readonly slots: readonly MapSlot[];
+}
+
+/**
+ * Bölüm seçimi haritası. Açılma kuralı: bir bölüm, bir önceki yuvadaki bölüm kazanılınca açılır
+ * (bölüm 2'nin ilk bölümü 1-8'in ardından gelir). `unlockAll` (`?debug`) hepsini açar.
+ */
+export function buildLevelMap(
+  levels: readonly Level[],
+  getBest: (id: string) => number,
+  isCleared: (id: string) => boolean,
+  unlockAll = false,
+): MapChapter[] {
+  const chapters: MapChapter[] = [];
+  let previousCleared = true; // ilk bölüm her zaman açık
+  for (const [key, count] of Object.entries(CHAPTER_SLOT_COUNTS)) {
+    const chapter = Number(key);
+    const slots: MapSlot[] = [];
+    for (let n = 1; n <= count; n += 1) {
+      const id = `${chapter}-${n}`;
+      const level = levels.find((l) => l.id === id) ?? null;
+      const cleared = level !== null && isCleared(id);
+      let status: MapSlot['status'];
+      if (!level) status = 'soon';
+      else status = unlockAll || previousCleared ? 'open' : 'locked';
+      slots.push({
+        id,
+        level,
+        name: level?.name ?? '',
+        stars: level ? getBest(id) : 0,
+        cleared,
+        status,
+      });
+      previousCleared = cleared;
+    }
+    chapters.push({ chapter, slots });
+  }
+  return chapters;
+}

@@ -30,7 +30,7 @@ import { latLonToDir, type Vec3 } from '../sim/vec3';
 import { createHud, type GoalCounter } from '../ui/hud';
 import { createMenus } from '../ui/menus';
 import { createAudioDirector, tideActivity } from './audioDirector';
-import { chooseLevel, nextLevelOf } from './levelSelect';
+import { buildLevelMap, chooseLevel, nextLevelInOrder } from './levelSelect';
 import { createProgress } from './progress';
 import { buildStarSlots } from './starSlots';
 import { createLevelSession, type LevelSession } from './session';
@@ -263,7 +263,15 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     onRestart: () => restartLevel(),
     onAgain: () => restartLevel(),
     onRetry: () => restartLevel(),
-    onNext: () => startLevel(nextLevelOf(levels, session.level)),
+    onNext: () => {
+      const next = nextLevelInOrder(levels, session.level);
+      if (next) startLevel(next);
+      else {
+        // Son bölümden sonra: bölüm haritası
+        enterMenu();
+        openLevels();
+      }
+    },
     onMenu: () => enterMenu(),
   });
   hud.setDebugOffset(isDebug);
@@ -281,7 +289,24 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       audio.unlock();
       startLevel(continueLevel());
     },
+    onOpenLevels: () => openLevels(),
+    onPickLevel: (id) => {
+      audio.unlock();
+      const level = levels.find((l) => l.id === id);
+      if (level) startLevel(level);
+    },
+    onBack: () => menus.showMain({ canContinue: hasProgress() }),
   });
+  const openLevels = (): void => {
+    menus.showLevels(
+      buildLevelMap(
+        levels,
+        (id) => progress.getBest(id),
+        (id) => progress.isCleared(id),
+        isDebug,
+      ),
+    );
+  };
 
   // --- Oturum yönetimi ---
   let session!: LevelSession;
