@@ -84,6 +84,11 @@ export interface GameHooks {
   groundScreenPos(latDeg: number, lonDeg: number, height: number): { x: number; y: number };
   /** Kalite kademesini değiştirir (test); otomatik ayarlayıcıyı kapatır. */
   setQualityTier(tier: QualityTier): void;
+  /** `WEBGL_lose_context` ile bağlamı yapay olarak kaybettirir / geri getirir (test). */
+  loseContext(): void;
+  restoreContext(): void;
+  /** Durum bandı görünür mü ve metni (teşhis). */
+  statusBanner(): { visible: boolean; text: string };
   /** Etkin kalite kademesi ve otomatik ayarlayıcının durumu (teşhis). */
   qualityState(): { tier: QualityTier; auto: boolean };
   /** Bir sonraki kare kayan yıldızı başlatır (test). */
@@ -874,6 +879,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
 
   if (wantsHooks) {
     const renderer = gameRenderer.renderer;
+    const loseContextExt = renderer.getContext().getExtension('WEBGL_lose_context');
     window.__gelgit = {
       info: () => ({
         geometries: renderer.info.memory.geometries,
@@ -947,6 +953,10 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
         governor.setManual(tier);
         applyQualityTier(tier);
       },
+      // Eklenti nesnesi baştan alınır: bağlam kayıpken `getExtension` null dönebilir
+      loseContext: () => loseContextExt?.loseContext(),
+      restoreContext: () => loseContextExt?.restoreContext(),
+      statusBanner: () => ({ visible: !statusBanner.hidden, text: statusBanner.textContent ?? '' }),
       qualityState: () => ({ tier: tuning.qualityTier, auto: governor.enabled }),
       groundScreenPos: (latDeg, lonDeg, height) => {
         const d = latLonToDir(latDeg, lonDeg);

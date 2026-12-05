@@ -91,6 +91,19 @@ body {
   display: none;
 }
 
+/* Hata sınırı bandı: dokununca sayfa yenilenir */
+.error-banner {
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  min-height: 44px;
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  z-index: 50;
+}
+
 /* lil-gui konumunu mobil güvenli alana hizala */
 .lil-gui.root {
   top: max(10px, env(safe-area-inset-top)) !important;

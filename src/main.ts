@@ -1,5 +1,6 @@
 import './ui/styles.css';
 import { startGame } from './game/game';
+import { installErrorBoundary } from './ui/errorBoundary';
 
 function bootstrap(): void {
   const canvas = document.getElementById('game-canvas');
@@ -9,6 +10,7 @@ function bootstrap(): void {
     throw new Error('Oyun kök elemanları bulunamadı.');
   }
 
+  installErrorBoundary(uiRoot);
   const host = startGame(canvas, uiRoot);
 
   // Bölüm editörü yalnızca `npm run dev` ile ve `?editor` varken yüklenir. `import.meta.env.DEV`

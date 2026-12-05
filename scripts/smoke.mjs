@@ -823,6 +823,77 @@ async function main() {
       await gov.context.close();
     }
 
+    // 5d. WebGL bağlam kaybı: bant çıkar, sim durur; geri gelince sahne yeniden kurulur ve oyun sürer
+    log('WebGL bağlam kaybı ve geri gelişi');
+    {
+      const lost = await openPage(browser, baseUrl, 'level=2-5');
+      const p = lost.page;
+      await hook(p, 'advance', 120);
+      const tickBefore = await hook(p, 'simTime');
+      await hook(p, 'loseContext');
+      await p.waitForTimeout(800);
+      const banner = await hook(p, 'statusBanner');
+      check(banner.visible, 'bağlam kaybında durum bandı görünmeli');
+      const frozen = await hook(p, 'simTime');
+      await p.waitForTimeout(500);
+      check((await hook(p, 'simTime')) === frozen, 'bağlam kayıpken sim durmalı');
+      await hook(p, 'restoreContext');
+      for (let i = 0; i < 40 && (await hook(p, 'statusBanner')).visible; i += 1) {
+        await p.waitForTimeout(250);
+      }
+      check(!(await hook(p, 'statusBanner')).visible, 'bağlam gelince durum bandı kapanmalı');
+      await p.waitForTimeout(1500);
+      const tickAfter = await hook(p, 'simTime');
+      check(tickAfter > tickBefore, `oyun kaldığı tick'ten sürmeli (${tickBefore} → ${tickAfter})`);
+      check((await hook(p, 'levelId')) === '2-5', 'bağlam sonrası bölüm aynı kalmalı');
+      await shot(p, 'f43-context-restored');
+      // Sahne gerçekten yeniden çiziliyor mu: tuval boş (tek renk) olmamalı
+      const distinct = await p.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 64;
+        const g = c.getContext('2d');
+        g.drawImage(document.getElementById('game-canvas'), 0, 0, 64, 64);
+        const d = g.getImageData(0, 0, 64, 64).data;
+        const seen = new Set();
+        for (let i = 0; i < d.length; i += 16)
+          seen.add(`${d[i] >> 4},${d[i + 1] >> 4},${d[i + 2] >> 4}`);
+        return seen.size;
+      });
+      check(distinct > 6, `bağlam sonrası tuval boş görünüyor (${distinct} renk)`);
+      // Kayıp/geri dönüş döngüsünde sızıntı yok ve konsol temiz (GL uyarıları hariç)
+      check(lost.errors.length === 0, `bağlam kaybı: konsol hatası: ${lost.errors.join(' | ')}`);
+      await lost.context.close();
+    }
+
+    // 5e. Hata sınırı: yakalanmamış istisna "yeniden yükle" bandını gösterir ve konsola yazılır
+    log('Hata sınırı bandı');
+    {
+      const eb = await openPage(browser, baseUrl, 'level=1-1');
+      const p = eb.page;
+      const logged = [];
+      p.on('console', (m) => {
+        if (m.type() === 'error') logged.push(m.text());
+      });
+      check((await p.locator('.error-banner').count()) === 0, 'hata yokken bant görünmemeli');
+      await p.evaluate(() => {
+        setTimeout(() => {
+          throw new Error('smoke-test-hatası');
+        }, 0);
+      });
+      await p.waitForSelector('.error-banner', { timeout: 5000 });
+      check(
+        (await p.textContent('.error-banner')) === 'Bir şeyler ters gitti — yeniden yükle',
+        'hata bandı metni yanlış',
+      );
+      check(
+        logged.some((t) => t.includes('Beklenmeyen hata')),
+        'hata konsola yazılmalı',
+      );
+      await shot(p, 'f43-error-banner');
+      await eb.context.close();
+    }
+
     // 6. Üçgen bütçesi (yüksek kalite) ve editörün prod paketinde olmaması
     log('Üçgen bütçesi ve editör dışlama');
     const tri = await openPage(browser, baseUrl, 'level=dev-koy');
@@ -881,6 +952,54 @@ async function main() {
     }
     check(mem.errors.length === 0, `Bellek testi: konsol hatası: ${mem.errors.join(' | ')}`);
     await mem.context.close();
+
+    // Tüm bölümleri art arda açmak: ikinci ve üçüncü turda her bölümün bellek sayıları aynı kalmalı
+    log(`Bellek: ${LEVEL_ORDER.length} bölümü art arda açma (3 tur)`);
+    const memAll = await openPage(browser, baseUrl, 'level=1-1');
+    {
+      const p = memAll.page;
+      const info = () => hook(p, 'info');
+      await hook(p, 'sceneDrawCalls');
+      await warmShootingStar(p);
+      const pass = async () => {
+        const out = {};
+        for (const id of LEVEL_ORDER) {
+          await hook(p, 'loadLevel', id);
+          await p.waitForTimeout(120);
+          out[id] = await info();
+        }
+        return out;
+      };
+      await pass(); // ısınma: tembel yüklemeler ve shader varyantları
+      await hook(p, 'loadLevel', '1-1');
+      await p.waitForTimeout(200);
+      const base = await info();
+      const second = await pass();
+      const third = await pass();
+      await hook(p, 'loadLevel', '1-1');
+      await p.waitForTimeout(200);
+      const end = await info();
+      for (const id of LEVEL_ORDER) {
+        check(
+          second[id].geometries === third[id].geometries &&
+            second[id].textures === third[id].textures,
+          `${id}: tur sonrası bellek büyüdü (${JSON.stringify(second[id])} → ${JSON.stringify(third[id])})`,
+        );
+      }
+      log(`  başlangıç: geometries=${base.geometries} textures=${base.textures}`);
+      log(
+        `  ${LEVEL_ORDER.length * 3} yükleme sonrası: geometries=${end.geometries} textures=${end.textures}`,
+      );
+      check(
+        end.geometries === base.geometries && end.textures === base.textures,
+        'tüm bölümleri gezdikten sonra bellek sayıları değişti',
+      );
+    }
+    check(
+      memAll.errors.length === 0,
+      `Bellek (tüm bölümler): konsol hatası: ${memAll.errors.join(' | ')}`,
+    );
+    await memAll.context.close();
 
     // Köylü bölümünde de aynı ölçüm: 20 yeniden başlatma, 20 kayıp → "Tekrar dene", bölüm yüklemeleri
     log('Bellek: dev-koy (kayıp / tekrar dene döngüleri)');
