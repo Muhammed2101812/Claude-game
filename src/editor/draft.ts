@@ -1,4 +1,4 @@
-import type { Level } from '../levels/schema';
+import type { Level, TutorialId } from '../levels/schema';
 import { validateLevel, type ValidationResult } from '../levels/validate';
 
 /**
@@ -40,9 +40,11 @@ export interface Draft {
   edges: [number, number][];
   villagers: { from: number; to: number; count: number }[];
   pearls: { at: LL; id: string }[];
+  /** Deniz fenerleri (yalnızca görsel); editörde eklenmez ama dışa aktarımda kaybolmaz. */
+  lighthouses: { at: LL }[];
   /** Yıldız hedefi anahtarları (ana hedefler öğelerden otomatik türetilir). */
   stars: { noFlood: boolean; collect: boolean; moonTravelMax: number };
-  tutorial?: string;
+  tutorial?: TutorialId;
 }
 
 export type ToolId =
@@ -103,6 +105,7 @@ export function createBlankDraft(): Draft {
     edges: [],
     villagers: [],
     pearls: [],
+    lighthouses: [],
     stars: { noFlood: false, collect: false, moonTravelMax: 0 },
   };
 }
@@ -347,6 +350,9 @@ export function draftToJson(d: Draft): Record<string, unknown> {
   if (d.pearls.length > 0) {
     out['collectibles'] = d.pearls.map((p) => ({ type: 'pearl', at: roundLL(p.at), id: p.id }));
   }
+  if (d.lighthouses.length > 0) {
+    out['lighthouses'] = d.lighthouses.map((l) => ({ at: roundLL(l.at) }));
+  }
   out['goals'] =
     goals.stars.length > 0
       ? { primary: goals.primary, stars: goals.stars }
@@ -412,6 +418,7 @@ export function levelToDraft(level: Level): Draft {
     at: [c.at[0], c.at[1]],
     id: c.id ?? c.type,
   }));
+  d.lighthouses = (level.lighthouses ?? []).map((l) => ({ at: [l.at[0], l.at[1]] }));
   for (const g of level.goals.stars ?? []) {
     if (g.type === 'noFlood') d.stars.noFlood = true;
     else if (g.type === 'collect') d.stars.collect = true;

@@ -28,9 +28,8 @@ export interface LoseInfo {
 }
 
 export interface Hud {
-  /** Bölüm başlığı ve (varsa) sürükleme ipucu görünürlüğü. */
-  setLevel(label: string, showHint: boolean): void;
-  setHint(visible: boolean): void;
+  /** Bölüm başlığı. */
+  setLevel(label: string): void;
   /**
    * Hedef göstergeleri: her biri ikon + `current/target`. Bölümde olmayan hedefler listede
    * yer almaz (boş liste = gösterge yok).
@@ -99,9 +98,6 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
   // Uzun bölüm adı dar ekranda kesilmesin: başlık ikinci satıra geçer ve gerekirse sarılır.
   const title = el('div', 'hud-title', top);
 
-  const hint = el('div', 'hint-pill is-hidden', parent);
-  hint.textContent = "Ay'ı sürükle";
-
   // Kazanma kartı
   const card = el('div', 'win-card', parent);
   card.hidden = true;
@@ -136,12 +132,8 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
   retryBtn.addEventListener('click', callbacks.onRetry);
 
   return {
-    setLevel(label: string, showHint: boolean): void {
+    setLevel(label: string): void {
       title.textContent = label;
-      hint.classList.toggle('is-hidden', !showHint);
-    },
-    setHint(visible: boolean): void {
-      hint.classList.toggle('is-hidden', !visible);
     },
     setGoals(goals: readonly GoalCounter[]): void {
       goalsBox.hidden = goals.length === 0;
@@ -214,7 +206,6 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
     },
     dispose(): void {
       top.remove();
-      hint.remove();
       card.remove();
       loseCard.remove();
     },

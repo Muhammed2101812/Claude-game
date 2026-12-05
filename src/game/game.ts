@@ -30,6 +30,14 @@ import { SHIP_LENGTH } from '../render/ships/shipGeometry';
 import { latLonToDir, type Vec3 } from '../sim/vec3';
 import { createHud, type GoalCounter } from '../ui/hud';
 import { createMenus, type SettingsView } from '../ui/menus';
+import { createTutorialOverlay, type TutorialProbe, type TutorialSetup } from '../ui/tutorial';
+import {
+  REDUCED_MOTION_SLOWDOWN,
+  isTutorialDone,
+  planetScreenRadius,
+  tutorialOf,
+  type TutorialEvents,
+} from './tutorial';
 import { createAudioDirector, tideActivity } from './audioDirector';
 import { buildLevelMap, chooseLevel, nextLevelInOrder } from './levelSelect';
 import { buildStarSlots } from './starSlots';
@@ -280,6 +288,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     onMenu: () => enterMenu(),
   });
   hud.setDebugOffset(isDebug);
+  const tutorial = createTutorialOverlay(uiRoot);
 
   // --- Ekran modu: `?level=` / `?editor` menüyü atlar; aksi halde ana ekranla açılır ---
   type Mode = 'menu' | 'playing';
@@ -344,6 +353,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   const applyReducedMotion = (): void => {
     const on = effectiveReducedMotion();
     orbitCamera.reducedMotion = on;
+    reducedMotionOn = on;
     shootingStar.mesh.visible = false;
     document.documentElement.classList.toggle('reduce-motion', on);
   };
@@ -361,7 +371,6 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   // --- Oturum yönetimi ---
   let session!: LevelSession;
   let elapsedSec = 0;
-  let hasDraggedMoon = false;
   let previewAlpha = 0;
   // Pointer olayından gelen Ay hedefi; sonraki sim tick'inde World'e girdi olarak verilir.
   let pendingMoonTarget: Vec3 | null = null;
@@ -389,7 +398,94 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       iconParent: uiRoot,
     });
 
-  const showsHint = (): boolean => session.level.tutorial === 'drag-moon' && !hasDraggedMoon;
+  // --- Metinsiz öğretici: bölümün `tutorial` alanı belirler; kaybolunca kayda "görüldü" yazılır ---
+  const tutorialEvents: { dragged: boolean; villagerWalked: boolean } = {
+    dragged: false,
+    villagerWalked: false,
+  };
+  let tutorialId: ReturnType<typeof tutorialOf> = null;
+  let tutorialSeconds = 0;
+  let tutorialAnim = 0;
+  let reducedMotionOn = false;
+
+  const stopTutorial = (): void => {
+    tutorialId = null;
+    tutorial.hide();
+  };
+  const startTutorial = (): void => {
+    const id = mode === 'playing' ? tutorialOf(session.level) : null;
+    if (id === null || save.tutorialSeen(id)) {
+      stopTutorial();
+      return;
+    }
+    const level = session.level;
+    const startLon = level.bodies[0]?.start ?? 0;
+    let endLon = level.harbors[0]?.at[1] ?? startLon + 60;
+    if (Math.abs(endLon - startLon) > 120) endLon = startLon + 90 * Math.sign(endLon - startLon);
+    const setup: TutorialSetup = {
+      id,
+      startLon,
+      endLon,
+      pathNodes: (level.paths?.nodes ?? []).map((n) => latLonToDir(n[0], n[1])),
+    };
+    tutorialId = id;
+    tutorialSeconds = 0;
+    tutorialAnim = 0;
+    tutorialEvents.dragged = false;
+    tutorialEvents.villagerWalked = false;
+    tutorial.show(setup);
+  };
+
+  // Ekran konumu yardımcıları (kare başına tahsis yapmaz)
+  const tutV = new THREE.Vector3();
+  const tutR = new THREE.Vector3();
+  const tutEdge = { x: 0, y: 0 };
+  const toScreen = (v: THREE.Vector3, out: { x: number; y: number }): void => {
+    v.project(orbitCamera.camera);
+    out.x = ((v.x + 1) / 2) * window.innerWidth;
+    out.y = ((1 - v.y) / 2) * window.innerHeight;
+  };
+  const tutorialProbe: TutorialProbe = {
+    orbitPoint(lonDeg, out) {
+      const lon = (lonDeg * Math.PI) / 180;
+      tutV.set(Math.cos(lon), 0, Math.sin(lon)).multiplyScalar(MOON_ORBIT_RADIUS);
+      toScreen(tutV, out);
+    },
+    planet(out) {
+      tutV.set(0, 0, 0);
+      toScreen(tutV, out);
+      out.r = planetScreenRadius(
+        orbitCamera.camera.position.length(),
+        PLANET_RADIUS,
+        45,
+        window.innerHeight,
+      );
+    },
+    moon(out) {
+      const t = session.world.bodies[0]!.target;
+      tutV.set(t.x, t.y, t.z).multiplyScalar(MOON_ORBIT_RADIUS);
+      toScreen(tutV, out);
+    },
+    ground(dir, out) {
+      tutV.set(dir.x, dir.y, dir.z).multiplyScalar(PLANET_RADIUS + 0.2);
+      if (isMoonOccluded(orbitCamera.camera.position, tutV, PLANET_RADIUS * 0.99)) return false;
+      toScreen(tutV, out);
+      return true;
+    },
+    village(out) {
+      const v = session.world.villages[0];
+      if (!v) return false;
+      tutV.set(v.pos.x, v.pos.y, v.pos.z).multiplyScalar(PLANET_RADIUS + 0.2);
+      if (isMoonOccluded(orbitCamera.camera.position, tutV, PLANET_RADIUS * 0.99)) return false;
+      const cam = orbitCamera.camera;
+      cam.updateMatrixWorld();
+      tutR.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(VILLAGE_RING_RADIUS).add(tutV);
+      toScreen(tutV, out);
+      toScreen(tutR, tutEdge);
+      out.px = 2 * Math.hypot(tutEdge.x - out.x, tutEdge.y - out.y);
+      return true;
+    },
+  };
 
   /** HUD'u bölümün başlangıç durumuna getirir (kart kapalı, sayaç sıfır, ipucu). */
   const resetHud = (): void => {
@@ -398,8 +494,9 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     loseHandled = false;
     pendingCollect.length = 0;
     input.setMoonDragEnabled(true);
-    hud.setLevel(`${session.level.id} · ${session.level.name}`, showsHint());
+    hud.setLevel(`${session.level.id} · ${session.level.name}`);
     updateGoalCounter();
+    startTutorial();
   };
 
   /** Bölümün ana hedeflerinden sayaç göstergeleri (yalnızca bölümde bulunan türler). */
@@ -470,9 +567,9 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   /** Ana ekrana döner: arkada yavaş dönen gezegen ve Ay, etkileşimsiz. */
   const enterMenu = (): void => {
     mode = 'menu';
+    stopTutorial();
     loadLevel(firstLevel);
     hud.setVisible(false);
-    hud.setHint(false);
     input.setMoonDragEnabled(false);
     menuMoonLon = 10;
     orbitCamera.autoRotate = MENU_CAMERA_SPIN;
@@ -492,6 +589,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     const slots = buildStarSlots(world.goals);
     const earned = world.stars ?? 0;
     save.submit(session.level.id, earned);
+    stopTutorial();
     soundscape.playResolve();
     input.setMoonDragEnabled(false);
     hud.showWin({
@@ -518,10 +616,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       },
       onMoonDragChange: (dragging) => {
         sfx.play(dragging ? 'moonGrab' : 'moonRelease');
-        if (dragging && !hasDraggedMoon) {
-          hasDraggedMoon = true;
-          hud.setHint(false);
-        }
+        if (dragging) tutorialEvents.dragged = true;
       },
       onCameraOrbit: (dx, dy, minDim) => {
         orbitCamera.orbitBy(dx, dy, minDim);
@@ -644,6 +739,11 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       session.tick(dt, target, pendingCollect);
       pendingCollect.length = 0;
       if (mode === 'menu') return;
+      if (tutorialId === 'sand-walk' && !tutorialEvents.villagerWalked) {
+        for (const v of session.world.villagers) {
+          if (v.state === 'walking') tutorialEvents.villagerWalked = true;
+        }
+      }
       audioDirector.observe(session.world);
       updateGoalCounter();
       const world = session.world;
@@ -651,6 +751,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       if (world.status === 'lost') {
         if (!loseHandled) {
           loseHandled = true;
+          stopTutorial();
           input.setMoonDragEnabled(false);
         }
         // Kısa sel animasyonu (~0.8 sn) bittikten sonra kart açılır
@@ -694,6 +795,16 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
         previewAlpha,
         camera: orbitCamera.camera,
       });
+      if (tutorialId !== null && mode === 'playing') {
+        tutorialSeconds += frameDt;
+        tutorialAnim += reducedMotionOn ? frameDt / REDUCED_MOTION_SLOWDOWN : frameDt;
+        if (isTutorialDone(tutorialId, tutorialSeconds, tutorialEvents as TutorialEvents)) {
+          save.markTutorialSeen(tutorialId);
+          stopTutorial();
+        } else {
+          tutorial.update(tutorialAnim, tutorialProbe);
+        }
+      }
       post.render();
       for (const listener of frameListeners) listener();
     },

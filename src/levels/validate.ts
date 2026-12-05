@@ -1,5 +1,5 @@
 import type { Level } from './schema';
-import { LEVEL_KEYS } from './schema';
+import { LEVEL_KEYS, TUTORIAL_IDS } from './schema';
 
 export type ValidationResult =
   | { readonly ok: true; readonly level: Level }
@@ -453,8 +453,13 @@ export function validateLevel(data: unknown): ValidationResult {
     }
   }
 
-  if (data['tutorial'] !== undefined && typeof data['tutorial'] !== 'string') {
-    c.add('tutorial', 'metin olmalı');
+  const tutorial = data['tutorial'];
+  if (tutorial !== undefined) {
+    if (typeof tutorial !== 'string') {
+      c.add('tutorial', 'metin olmalı');
+    } else if (!(TUTORIAL_IDS as readonly string[]).includes(tutorial)) {
+      c.add('tutorial', `bilinmeyen öğretici "${tutorial}"; geçerli: ${TUTORIAL_IDS.join(', ')}`);
+    }
   }
 
   if (c.errors.length > 0) {

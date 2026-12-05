@@ -249,6 +249,30 @@ describe('validateLevel (Faz 3 alanları)', () => {
   });
 });
 
+describe('tutorial alanı (F4.2-G4)', () => {
+  it.each(['drag-moon', 'double-bulge', 'sand-walk', 'flood-ring'])('%s geçerlidir', (id) => {
+    const lvl = validLevel();
+    lvl['tutorial'] = id;
+    expect(errorsOf(lvl)).toEqual([]);
+  });
+
+  it('bilinmeyen öğretici adı ve metin olmayan değer reddedilir', () => {
+    const lvl = validLevel();
+    lvl['tutorial'] = 'el-sallama';
+    expect(errorsOf(lvl).join('\n')).toContain('tutorial: bilinmeyen öğretici "el-sallama"');
+    lvl['tutorial'] = 3;
+    expect(errorsOf(lvl)).toEqual(['tutorial: metin olmalı']);
+  });
+
+  it('1-1, 1-3, 2-1 ve 2-4 beklenen öğreticiyi taşır', async () => {
+    const { getLevel } = await import('../src/levels/loader');
+    expect(getLevel('1-1')?.tutorial).toBe('drag-moon');
+    expect(getLevel('1-3')?.tutorial).toBe('double-bulge');
+    expect(getLevel('2-1')?.tutorial).toBe('sand-walk');
+    expect(getLevel('2-4')?.tutorial).toBe('flood-ring');
+  });
+});
+
 describe('loadLevelsFromModules', () => {
   it('dosya adı ile id uyuşmazsa hata verir', () => {
     expect(() => loadLevelsFromModules({ './data/x-9.json': validLevel() })).toThrow(/uyuşmuyor/);

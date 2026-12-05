@@ -123,7 +123,11 @@ describe('editör taslağı (G4)', () => {
       expect(r.level.harbors).toEqual(level.harbors);
       expect(r.level.villages ?? []).toEqual(level.villages ?? []);
       expect(r.level.paths).toEqual(level.paths);
+      expect(r.level.lighthouses ?? []).toEqual(level.lighthouses ?? []);
+      expect(r.level.tutorial).toEqual(level.tutorial);
     }
+    // 1-8'in deniz fenerleri düzenleyiciden geçince kaybolmaz
+    expect(draftToJson(levelToDraft(getLevel('1-8')!))).toHaveProperty('lighthouses');
     expect(getLevel('dev-koy')).toBeDefined();
   });
 

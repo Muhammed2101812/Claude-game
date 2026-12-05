@@ -82,6 +82,16 @@ export interface LevelLighthouse {
   readonly at: LatLon;
 }
 
+/**
+ * Bölümün oynatacağı metinsiz öğretici (F4.2-G4):
+ * - `drag-moon`: el Ay'ı tutup halka boyunca sürükler (1-1)
+ * - `double-bulge`: gezegenin iki yanında kabarma okları ve hayalet ikinci kabarma (1-3)
+ * - `sand-walk`: kum dilinde su çekilince yürüyen köylü hayaleti (2-1)
+ * - `flood-ring`: köyün üstünde sel halkası vurgusu (2-4)
+ */
+export const TUTORIAL_IDS = ['drag-moon', 'double-bulge', 'sand-walk', 'flood-ring'] as const;
+export type TutorialId = (typeof TUTORIAL_IDS)[number];
+
 export interface Level {
   readonly id: string;
   readonly name: string;
@@ -99,7 +109,7 @@ export interface Level {
   readonly villagers?: readonly LevelVillagers[];
   readonly collectibles?: readonly LevelCollectible[];
   readonly lighthouses?: readonly LevelLighthouse[];
-  readonly tutorial?: string;
+  readonly tutorial?: TutorialId;
 }
 
 export const LEVEL_KEYS: readonly string[] = [

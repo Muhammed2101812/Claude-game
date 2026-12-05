@@ -72,27 +72,6 @@ body {
   opacity: 0.85;
 }
 
-.hint-pill {
-  position: absolute;
-  left: 50%;
-  bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
-  transform: translateX(-50%);
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--surface-glass);
-  border: 1px solid var(--border-subtle);
-  font-size: 0.8125rem;
-  letter-spacing: 0.02em;
-  color: var(--text-light);
-  opacity: 0.88;
-  white-space: nowrap;
-  transition: opacity 0.6s ease;
-}
-
-.hint-pill.is-hidden {
-  opacity: 0;
-}
-
 .status-banner {
   align-self: center;
   margin: auto;
@@ -680,4 +659,99 @@ body {
 .setting-confirm-text {
   margin: 0 0 8px;
   text-align: center;
+}
+
+/* --- Metinsiz öğretici (F4.2-G4) --- */
+:root {
+  --motion-scale: 1;
+}
+
+/* Azaltılmış hareket: animasyonlar yavaşlar ama kaybolmaz */
+:root.reduce-motion {
+  --motion-scale: 2.5;
+}
+
+.tut {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.5s ease;
+}
+
+.tut.is-hidden {
+  opacity: 0;
+}
+
+.tut-pos {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.tut-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.tut-ghost-moon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 255, 255, 0.85);
+  background: rgba(255, 244, 214, 0.22);
+}
+
+.tut-ghost-ring {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  border: 3px dashed rgba(255, 255, 255, 0.85);
+  background: rgba(127, 216, 255, 0.16);
+  animation: tut-glow calc(1.5s * var(--motion-scale)) ease-in-out infinite alternate;
+}
+
+.tut-flood-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 4px dashed rgba(127, 216, 255, 0.95);
+  background: rgba(127, 216, 255, 0.14);
+  box-shadow: 0 0 18px rgba(127, 216, 255, 0.55);
+  animation: tut-glow calc(1.2s * var(--motion-scale)) ease-in-out infinite alternate;
+}
+
+.tut-hand .tut-anim,
+.tut-arrow .tut-anim,
+.tut-walker .tut-anim {
+  display: flex;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+}
+
+.tut-arrow .tut-anim {
+  animation: tut-nudge calc(1.1s * var(--motion-scale)) ease-in-out infinite alternate;
+}
+
+@keyframes tut-glow {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tut-nudge {
+  from {
+    transform: translateX(-3px);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateX(5px);
+    opacity: 1;
+  }
 }

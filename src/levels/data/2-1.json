@@ -38,5 +38,6 @@
       [1, 2]
     ]
   },
-  "villagers": [{ "from": 0, "to": 2, "count": 3 }]
+  "villagers": [{ "from": 0, "to": 2, "count": 3 }],
+  "tutorial": "sand-walk"
 }

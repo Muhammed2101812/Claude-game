@@ -14,5 +14,6 @@
   "goals": {
     "primary": [{ "type": "shipsDocked", "count": 1 }],
     "stars": [{ "type": "moonTravelMax", "deg": 320 }]
-  }
+  },
+  "tutorial": "double-bulge"
 }
