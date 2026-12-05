@@ -96,11 +96,11 @@ Faz 6  Yayın ve dağıtım     ▓▓
 - [x] Biyolüminesans (|dh/dt| tabanlı) ve plankton parçacıkları
 - [x] Deniz feneri huzmesi, gemi fenerleri, köylü lambaları
 - [x] Ses: ambiyans (gelgit hızına bağlı), müzik katmanları, geri bildirim sesleri
-- [ ] Menüler: ana ekran, bölüm seçimi (gezegen haritası), ayarlar
-- [ ] Kayıt sistemi (ilerleme, yıldızlar, ayarlar)
+- [x] Menüler: ana ekran, bölüm seçimi (gezegen haritası), ayarlar
+- [x] Kayıt sistemi (ilerleme, yıldızlar, ayarlar)
 - [ ] Kalite kademeleri + otomatik ayar
-- [ ] Metinsiz öğretici (el ikonu animasyonları)
-- [ ] Bölüm sonu sahneleri (gezegende kalıcı değişiklikler)
+- [x] Metinsiz öğretici (el ikonu animasyonları)
+- [x] Bölüm sonu sahneleri (gezegende kalıcı değişiklikler)
 - [ ] PWA: manifest, ikonlar, service worker, çevrimdışı
 - [ ] WebGL context kaybı kurtarma
 - [ ] Playwright duman testi

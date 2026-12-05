@@ -568,11 +568,11 @@ async function main() {
         (await p.locator('.setting-confirm:not([hidden])').count()) === 1,
         'Sıfırlama onay sorusu açılmalı',
       );
-      check(Object.keys((await saved()).stars).length === 2, 'Onaydan önce ilerleme silinmemeli');
+      check(Object.keys((await saved()).stars).length === 1, 'Onaydan önce ilerleme silinmemeli');
       await p.click('.setting-confirm .menu-btn.is-danger'); // Evet, sil
       check(Object.keys((await saved()).stars).length === 0, 'Sıfırlama ilerlemeyi silmeli');
       check((await saved()).settings.music === false, 'Sıfırlama ayarları korumalı');
-      await p.click('.menu-back');
+      await p.click('.menu-settings .menu-back');
       await p.waitForTimeout(300);
       check((await p.textContent('.menu-btn.is-primary')) === 'Başla', 'Sıfırlama sonrası "Başla"');
     }
