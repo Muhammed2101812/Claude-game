@@ -15,6 +15,8 @@ export const CLEAR_VILLAGE_DEG = 7.5;
 export const CLEAR_HARBOR_EXTRA_DEG = 3;
 export const TREE_SPACING_DEG = 1.5;
 export const ROCK_SPACING_DEG = 2.2;
+/** Bölüm sonu değişikliklerinin (ev, fener) çevresinde ağaç/kaya bırakılmayan yarıçap (derece). */
+export const CLEAR_LEGACY_DEG = 2.4;
 
 export interface DecorItem {
   readonly dir: Vec3;
@@ -33,12 +35,12 @@ export interface DecorPlacement {
   readonly rocks: readonly DecorItem[];
 }
 
-function angleDeg(a: Vec3, b: Vec3): number {
+export function angleDeg(a: Vec3, b: Vec3): number {
   return Math.acos(Math.min(1, Math.max(-1, dot(a, b)))) / DEG_TO_RAD;
 }
 
 /** `center`'dan `bearing` yönünde `distRad` kadar giden küre noktası. */
-function offsetPoint(center: Vec3, bearing: number, distRad: number): Vec3 {
+export function offsetPoint(center: Vec3, bearing: number, distRad: number): Vec3 {
   const helper = Math.abs(center.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0);
   // Teğet eksenler
   const t1 = normalize(
@@ -73,9 +75,14 @@ const CLEAR_LIGHTHOUSE_DEG = 2;
  * kurallara uymalıdır:
  *  - `terrain > maxTide + pay` (gelgit hiçbir zaman ulaşamaz; maxTide = cisim genliklerinin toplamı),
  *  - yollara, köylere ve limanlara belirli bir mesafe,
+ *  - `avoid` (bölüm sonu değişiklikleri) çevresinde boşluk,
  *  - aynı türden öğeler arasında en az bir aralık (kayalar önce yerleşir; ağaçlar kayalardan kaçınır).
  */
-export function computeDecor(level: Level, terrain: TerrainHeightFn): DecorPlacement {
+export function computeDecor(
+  level: Level,
+  terrain: TerrainHeightFn,
+  avoid: readonly Vec3[] = [],
+): DecorPlacement {
   const islands = level.terrain.filter((s) => s.type === 'island');
   if (islands.length === 0) return { trees: [], rocks: [] };
 
@@ -119,6 +126,7 @@ export function computeDecor(level: Level, terrain: TerrainHeightFn): DecorPlace
     for (const v of villages) if (angleDeg(dir, v) < CLEAR_VILLAGE_DEG) return null;
     for (const h of harbors) if (angleDeg(dir, h.dir) < h.clear) return null;
     for (const l of lighthouses) if (angleDeg(dir, l) < CLEAR_LIGHTHOUSE_DEG) return null;
+    for (const a of avoid) if (angleDeg(dir, a) < CLEAR_LEGACY_DEG) return null;
     for (const q of placed) if (angleDeg(dir, q) < spacingDeg) return null;
     return {
       dir,

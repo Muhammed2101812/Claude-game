@@ -14,6 +14,8 @@ export interface WinInfo {
   readonly levelLabel: string;
   readonly slots: readonly StarSlot[];
   readonly earnedCount: number;
+  /** Bölüm sonu sahnesi az önce oynadı: kart ek gecikme olmadan açılır. */
+  readonly afterScene?: boolean;
 }
 
 /** Bir bölüm hedefinin sayaç göstergesi. */
@@ -180,6 +182,7 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
         }
       });
       starRow.setAttribute('aria-label', `${info.earnedCount} / ${info.slots.length} yıldız`);
+      card.classList.toggle('no-delay', info.afterScene === true);
       card.hidden = false;
     },
     hideWin(): void {

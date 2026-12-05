@@ -9,6 +9,9 @@
  *   - 1-1, 1-2, 1-3, 1-4 gerçek Ay sürüklemesiyle (Pointer Events) çözülüyor, kazanma kartı çıkıyor,
  *     "Sonraki" bir sonraki bölümü açıyor; temsilci bölümler (1-8, 2-4, 2-5) de sürüklemeyle
  *     çözülüyor (gemi, köylü, sel yıldızı ve ikilem bölümleri)
+ *   - menü akışı: ana ekran → Başla → 1-1 (el öğreticisi görünür, sürüklenince kaybolur) → kazanma →
+ *     Sonraki; HUD ana menü düğmesi → "Devam et"; bölüm haritası (açık/kilitli/yakında, yıldızlar);
+ *     ayarlar (müzik, kalite kayda yazılır) ve onaylı ilerleme sıfırlama; depolama yokken de çalışır
  *   - 1-2'nin "kolay yolu" gemiyi karaya oturtuyor ("!" simgesi çıkıyor), yeniden başlat düğmesi çalışıyor
  *   - geçersiz ?level= 1-1 açıyor ve konsola uyarı düşüyor
  *   - localStorage erişimi hata verirken oyun çalışıyor
@@ -469,10 +472,16 @@ async function main() {
     }
     check(flow.errors.length === 0, `Çözüm akışında konsol hatası: ${flow.errors.join(' | ')}`);
 
-    // Son bölüm (2-5) kazanıldı: "Sonraki" ilk bölüme döner
+    // Son bölüm (2-5) kazanıldı: "Sonraki" bölüm haritasına döner (sıradaki bölüm yok)
     await page.click('.win-btn.is-primary');
     await page.waitForTimeout(600);
-    check((await hook(page, 'levelId')) === '1-1', '2-5\'ten sonra "Sonraki" 1-1 açmalı');
+    check((await hook(page, 'mode')) === 'menu', '2-5\'ten sonra "Sonraki" menüye dönmeli');
+    check(
+      (await page.locator('.menu-levels:not([hidden])').count()) === 1,
+      "2-5'ten sonra bölüm haritası açılmalı",
+    );
+    await hook(page, 'loadLevel', '1-1');
+    await page.waitForTimeout(600);
 
     // "Tekrar" bölümü sıfırlar (şu an 1-1 açık)
     await dragSolve(page, SOLUTIONS['1-1']);
@@ -489,6 +498,86 @@ async function main() {
       '"Tekrar" sonrası sayaç 0/1 olmalı',
     );
     await flow.context.close();
+
+    // 1b. Menü akışı: ana ekran → Başla → 1-1 (öğretici) → kazanma → Sonraki; bölümler, ayarlar
+    log('Menü akışı: ana ekran → Başla → 1-1 → kazanma → Sonraki');
+    const menu = await openPage(browser, baseUrl, '');
+    {
+      const p = menu.page;
+      const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('gelgit.save.v1')));
+      check((await hook(p, 'mode')) === 'menu', 'Menü: ana ekranla açılmalı');
+      check((await p.textContent('.menu-title')) === 'Gelgit', 'Menü: oyun adı görünmüyor');
+      check((await p.textContent('.menu-btn.is-primary')) === 'Başla', 'Menü: "Başla" yazmalı');
+      await shot(p, 'f42-menu');
+      await p.click('.menu-btn.is-primary');
+      await p.waitForTimeout(800);
+      check((await hook(p, 'mode')) === 'playing', 'Başla: oyuna geçmeli');
+      check((await hook(p, 'levelId')) === '1-1', 'Başla: 1-1 açılmalı');
+      check((await p.locator('.menu:not([hidden])').count()) === 0, 'Başla: menü kapanmalı');
+      check(
+        (await p.locator('.tut:not(.is-hidden) .tut-hand').count()) === 1,
+        '1-1: el öğreticisi görünmeli',
+      );
+      await shot(p, 'f42-tutorial-1-1');
+      await solveAndCheck(p, '1-1');
+      check((await p.locator('.tut:not(.is-hidden)').count()) === 0, '1-1: öğretici kaybolmalı');
+      check((await saved()).tutorialsSeen.includes('drag-moon'), 'Öğretici "görüldü" yazılmadı');
+      await p.click('.win-btn.is-primary'); // Sonraki
+      await p.waitForTimeout(600);
+      check((await hook(p, 'levelId')) === '1-2', 'Menü akışı: "Sonraki" 1-2 açmalı');
+
+      // Ana menü düğmesi → "Devam et"; bölüm haritası
+      await p.click('.hud-btn[aria-label="Ana menü"]');
+      await p.waitForTimeout(600);
+      check((await hook(p, 'mode')) === 'menu', 'HUD ana menü düğmesi menüye dönmeli');
+      check(
+        (await p.textContent('.menu-btn.is-primary')) === 'Devam et',
+        'İlerleme varken "Devam et" yazmalı',
+      );
+      await p.click('.menu-secondary .menu-btn:first-child'); // Bölümler
+      await p.waitForTimeout(400);
+      const openCards = await p.locator('.level-card.is-open').count();
+      const lockedCards = await p.locator('.level-card.is-locked:disabled').count();
+      const soonCards = await p.locator('.level-card.is-soon:disabled').count();
+      check(openCards === 2, `Bölümler: 2 açık bölüm beklenir (1-1, 1-2), bulunan ${openCards}`);
+      check(lockedCards === 11, `Bölümler: 11 kilitli bölüm beklenir, bulunan ${lockedCards}`);
+      check(soonCards === 5, `Bölümler: 5 "yakında" yuvası beklenir, bulunan ${soonCards}`);
+      check(
+        (await p.locator('.level-card.is-open').first().textContent()).includes('★'),
+        'Bölümler: kazanılan yıldız görünmeli',
+      );
+      await shot(p, 'f42-levels');
+      await p.locator('.level-card.is-open').nth(1).click();
+      await p.waitForTimeout(600);
+      check((await hook(p, 'levelId')) === '1-2', 'Bölüm kartı 1-2 açmalı');
+      check((await hook(p, 'mode')) === 'playing', 'Bölüm kartı oyuna geçmeli');
+
+      // Ayarlar: müzik kapat (kayda yazılır), ilerlemeyi sıfırla (onaylı)
+      await p.click('.hud-btn[aria-label="Ana menü"]');
+      await p.waitForTimeout(400);
+      await p.click('.menu-secondary .menu-btn:nth-child(2)'); // Ayarlar
+      await p.waitForTimeout(300);
+      await shot(p, 'f42-settings');
+      await p.locator('.setting-toggle').first().click(); // Müzik
+      check((await hook(p, 'audioState')).music === false, 'Ayarlar: müzik kapanmalı');
+      check((await saved()).settings.music === false, 'Ayarlar: müzik ayarı kayda yazılmalı');
+      await p.locator('.setting-seg-btn').nth(3).click(); // Yüksek
+      check((await saved()).settings.quality === 'high', 'Ayarlar: kalite kayda yazılmalı');
+      await p.click('.menu-btn.is-danger'); // İlerlemeyi sıfırla
+      check(
+        (await p.locator('.setting-confirm:not([hidden])').count()) === 1,
+        'Sıfırlama onay sorusu açılmalı',
+      );
+      check(Object.keys((await saved()).stars).length === 2, 'Onaydan önce ilerleme silinmemeli');
+      await p.click('.setting-confirm .menu-btn.is-danger'); // Evet, sil
+      check(Object.keys((await saved()).stars).length === 0, 'Sıfırlama ilerlemeyi silmeli');
+      check((await saved()).settings.music === false, 'Sıfırlama ayarları korumalı');
+      await p.click('.menu-back');
+      await p.waitForTimeout(300);
+      check((await p.textContent('.menu-btn.is-primary')) === 'Başla', 'Sıfırlama sonrası "Başla"');
+    }
+    check(menu.errors.length === 0, `Menü akışı: konsol hatası: ${menu.errors.join(' | ')}`);
+    await menu.context.close();
 
     // 2. 1-2 kolay yol: gemi resifte karaya oturur, "!" simgesi çıkar; yeniden başlat çalışır
     log('1-2 kolay yol (karaya oturma) ve yeniden başlat');
@@ -551,6 +640,30 @@ async function main() {
       `Depolama engelli: konsol hatası: ${blocked.errors.join(' | ')}`,
     );
     await blocked.context.close();
+
+    // 4b. Depolama yokken menüden tüm akış: Başla → 1-1 → kazanma → kart
+    log('localStorage engelli: ana ekran → Başla → kazanma');
+    const blockedMenu = await openPage(browser, baseUrl, '', { blockStorage: true });
+    {
+      const p = blockedMenu.page;
+      check((await hook(p, 'mode')) === 'menu', 'Depolama yok: ana ekran açılmalı');
+      await p.click('.menu-btn.is-primary');
+      await p.waitForTimeout(600);
+      check((await hook(p, 'levelId')) === '1-1', 'Depolama yok: Başla 1-1 açmalı');
+      await hook(p, 'setMoonLon', 95);
+      await p.waitForFunction(() => window.__gelgit.worldStatus() === 'won', null, {
+        timeout: 120000,
+      });
+      await waitWinCard(p);
+      await p.click('.win-btn.is-primary');
+      await p.waitForTimeout(600);
+      check((await hook(p, 'levelId')) === '1-2', 'Depolama yok: "Sonraki" 1-2 açmalı');
+    }
+    check(
+      blockedMenu.errors.length === 0,
+      `Depolama engelli menü akışı: konsol hatası: ${blockedMenu.errors.join(' | ')}`,
+    );
+    await blockedMenu.context.close();
 
     // 5. Köylü bölümü (dev-koy): yürüme, inci dokunuşu, kayıp akışı
     log('dev-koy: köylüler, inci dokunuşu, kayıp akışı');

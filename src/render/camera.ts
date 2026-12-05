@@ -112,6 +112,8 @@ export class OrbitCameraController {
   private velAzimuth = 0;
   private velElevation = 0;
   private isResetting = false;
+  /** Sıfırlama/odaklanma yumuşatma hızı (1/sn); odaklanma daha yavaştır. */
+  private moveRate = 7;
   /** Kendiliğinden dönüş hızı (rad/sn); ana ekran arka planı için. 0 = kapalı. */
   autoRotate = 0;
   /** Azaltılmış hareket: sürükleme bırakılınca kamera süzülmez (atalet yok). */
@@ -213,11 +215,39 @@ export class OrbitCameraController {
   /** Çift dokunmada varsayılan açı ve fit mesafesine yumuşak dönüş. */
   reset(): void {
     this.isResetting = true;
+    this.moveRate = 7;
     this.velAzimuth = 0;
     this.velElevation = 0;
     this.targetAzimuth = this.defaultAzimuth;
     this.targetElevation = this.defaultElevation;
     this.targetDistance = this.fitDistance;
+  }
+
+  /**
+   * Yüzeydeki bir noktaya (birim yön) yumuşakça yaklaşır: kamera o noktaya bakan bir yöne süzülür ve
+   * mesafe `zoom` (< 1) çarpanıyla kısalır. Bölüm sonu sahnesinde değişikliği göstermek içindir;
+   * `reset()` ya da kullanıcı hareketi bunu bırakır.
+   */
+  focusOn(dir: { x: number; y: number; z: number }, zoom = 0.62): void {
+    const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    const az = Math.atan2(dir.x, dir.z);
+    // Mevcut açıya en yakın eşdeğer azimut: kamera uzun yoldan dönmesin
+    const turns = Math.round((this.azimuth - az) / (Math.PI * 2));
+    this.targetAzimuth = az + turns * Math.PI * 2;
+    this.targetElevation = THREE.MathUtils.clamp(
+      Math.asin(THREE.MathUtils.clamp(dir.y / len, -1, 1)),
+      this.minElevation,
+      this.maxElevation,
+    );
+    this.targetDistance = THREE.MathUtils.clamp(
+      this.fitDistance * zoom,
+      this.minDistance,
+      this.maxDistance,
+    );
+    this.isResetting = true;
+    this.moveRate = 3.2;
+    this.velAzimuth = 0;
+    this.velElevation = 0;
   }
 
   resize(width: number, height: number): void {
@@ -250,7 +280,7 @@ export class OrbitCameraController {
     const safeDt = Math.min(dt, 0.05);
 
     if (this.isResetting) {
-      const k = 1 - Math.exp(-7 * safeDt);
+      const k = 1 - Math.exp(-this.moveRate * safeDt);
       this.azimuth = THREE.MathUtils.lerp(this.azimuth, this.targetAzimuth, k);
       this.elevation = THREE.MathUtils.lerp(this.elevation, this.targetElevation, k);
       if (

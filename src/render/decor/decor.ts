@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { QualityPreset } from '../../core/quality';
 import type { Level } from '../../levels/schema';
 import type { TerrainHeightFn } from '../../sim/terrain';
+import type { Vec3 } from '../../sim/vec3';
 import { SurfaceFrame } from '../frame';
 import { computeDecor, type DecorItem, type DecorPlacement } from './decorPlacement';
 
@@ -95,8 +96,10 @@ export function createDecor(
   planetRadius: number,
   initialTideScale: number,
   quality: QualityPreset,
+  /** Bölüm sonu değişikliklerinin (ev, fener) konumları; ağaç ve kaya bunlardan uzak durur. */
+  avoid: readonly Vec3[] = [],
 ): DecorVisual {
-  const placement = computeDecor(level, terrain);
+  const placement = computeDecor(level, terrain, avoid);
   const group = new THREE.Group();
   group.name = 'decor';
 

@@ -28,7 +28,7 @@ import { harborVisualRadius } from '../render/ships/shipPlacement';
 import { SHIP_SCALE } from '../render/ships/worldVisuals';
 import { SHIP_LENGTH } from '../render/ships/shipGeometry';
 import { latLonToDir, type Vec3 } from '../sim/vec3';
-import { createHud, type GoalCounter } from '../ui/hud';
+import { createHud, type GoalCounter, type WinInfo } from '../ui/hud';
 import { createMenus, type SettingsView } from '../ui/menus';
 import { createTutorialOverlay, type TutorialProbe, type TutorialSetup } from '../ui/tutorial';
 import {
@@ -274,7 +274,10 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   // --- HUD ve ilerleme ---
   const hud = createHud(uiRoot, {
     onRestart: () => restartLevel(),
-    onAgain: () => restartLevel(),
+    onAgain: () => {
+      orbitCamera.reset(); // kazanma sahnesinin yakın çekiminden çık
+      restartLevel();
+    },
     onRetry: () => restartLevel(),
     onNext: () => {
       const next = nextLevelInOrder(levels, session.level);
@@ -377,6 +380,12 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   // Dokunmayla toplanmak istenen inciler; sonraki sim tick'inde girdi olarak verilir.
   const pendingCollect: string[] = [];
   let loseHandled = false;
+  // Kazanma: değişiklik sahnesi (kamera yaklaşır), ardından kart açılır
+  let winHandled = false;
+  let winRevealIn = 0;
+  let pendingWin: WinInfo | null = null;
+  /** Kamera, bölüm sonu değişikliğine bu kadar sürede yaklaşır (sn). */
+  const WIN_SCENE_SECONDS = 1.5;
 
   const buildSession = (level: Level): LevelSession =>
     createLevelSession(level, {
@@ -396,6 +405,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       biolumColor: tuning.biolumColor,
       shipTuning,
       iconParent: uiRoot,
+      cleared: new Set(levels.filter((l) => save.isCleared(l.id)).map((l) => l.id)),
     });
 
   // --- Metinsiz öğretici: bölümün `tutorial` alanı belirler; kaybolunca kayda "görüldü" yazılır ---
@@ -492,6 +502,8 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     hud.hideWin();
     hud.hideLose();
     loseHandled = false;
+    winHandled = false;
+    pendingWin = null;
     pendingCollect.length = 0;
     input.setMoonDragEnabled(true);
     hud.setLevel(`${session.level.id} · ${session.level.name}`);
@@ -585,6 +597,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   };
 
   const onWon = (): void => {
+    winHandled = true;
     const world = session.world;
     const slots = buildStarSlots(world.goals);
     const earned = world.stars ?? 0;
@@ -592,11 +605,21 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     stopTutorial();
     soundscape.playResolve();
     input.setMoonDragEnabled(false);
-    hud.showWin({
+    const info: WinInfo = {
       levelLabel: `${session.level.id} · ${session.level.name}`,
       slots,
       earnedCount: earned,
-    });
+      afterScene: false,
+    };
+    // Bölüm sonu sahnesi: gezegende kalıcı değişiklik; kart açılmadan önce kamera ona yaklaşır
+    const change = session.applyClear(session.level.id);
+    if (change) {
+      orbitCamera.focusOn(change.dir);
+      pendingWin = { ...info, afterScene: true };
+      winRevealIn = WIN_SCENE_SECONDS;
+    } else {
+      hud.showWin(info);
+    }
   };
 
   // Girdi: Pointer Events (Ay sürükleme + yörünge kamera + pinch zoom)
@@ -610,7 +633,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       getMoonTargetDir: () => session.world.bodies[0]!.target,
       onMoonTarget: (dir) => {
         // Kazanma kartı açıkken Ay sürüklemesi kapalıdır
-        if (mode === 'playing' && !hud.isWinVisible && session.world.status !== 'lost') {
+        if (mode === 'playing' && !winHandled && session.world.status !== 'lost') {
           pendingMoonTarget = dir;
         }
       },
@@ -747,7 +770,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       audioDirector.observe(session.world);
       updateGoalCounter();
       const world = session.world;
-      if (world.status === 'won' && !hud.isWinVisible) onWon();
+      if (world.status === 'won' && !winHandled) onWon();
       if (world.status === 'lost') {
         if (!loseHandled) {
           loseHandled = true;
@@ -795,6 +818,13 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
         previewAlpha,
         camera: orbitCamera.camera,
       });
+      if (pendingWin) {
+        winRevealIn -= frameDt;
+        if (winRevealIn <= 0) {
+          hud.showWin(pendingWin);
+          pendingWin = null;
+        }
+      }
       if (tutorialId !== null && mode === 'playing') {
         tutorialSeconds += frameDt;
         tutorialAnim += reducedMotionOn ? frameDt / REDUCED_MOTION_SLOWDOWN : frameDt;

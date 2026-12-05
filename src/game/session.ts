@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import type { QualityPreset } from '../core/quality';
 import type { Level } from '../levels/schema';
 import { createDecor } from '../render/decor/decor';
+import { createLegacyVisual } from '../render/decor/legacy';
+import {
+  LEGACY_LEVEL_IDS,
+  computeLegacy,
+  legacyLatLon,
+  type LegacyItem,
+} from '../render/decor/legacyPlacement';
 import { createBiolumParticles } from '../render/fx/biolumParticles';
 import { createLighthouses } from '../render/fx/lighthouse';
 import { createVillageVisuals } from '../render/village/villageVisuals';
@@ -26,6 +33,8 @@ export interface SessionOptions {
   readonly shipTuning: ShipTuning;
   /** Dünyaya sabitlenmiş DOM simgelerinin (karaya oturma "!") ekleneceği kök. */
   readonly iconParent: HTMLElement;
+  /** Kazanılmış bölüm kimlikleri: bölüm sonu değişiklikleri (ev, fener) bunlardan türetilir. */
+  readonly cleared: ReadonlySet<string>;
 }
 
 /** Bir kare çizimi için gereken görünüm girdileri. */
@@ -58,6 +67,13 @@ export interface LevelSession {
   render(frame: SessionFrame): void;
   /** Aynı bölümü baştan başlatır; arazi ve okyanus kaynakları korunur, sim sıfırlanır. */
   restart(): void;
+  /** Bu bölümdeki kalıcı bölüm sonu değişiklikleri (kayıttan türetilmiş). */
+  readonly legacy: readonly LegacyItem[];
+  /**
+   * Bir bölüm yeni kazanıldı: değişikliği ekler (kısa bir belirme animasyonuyla) ve bu bölümün bu
+   * sahnedeki öğesini döndürür; karası olmayan bölümde görünür değişiklik yoktur ve null döner.
+   */
+  applyClear(levelId: string): LegacyItem | null;
   setTideScale(scale: number): void;
   setDepthRingsVisible(visible: boolean): void;
   setQuality(quality: QualityPreset): void;
@@ -94,6 +110,12 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
   });
   group.add(visuals.group);
 
+  // Bölüm sonu değişiklikleri: kayıttan türetilir (bölüm verisinde tutulmaz). Konumlar sabittir;
+  // ağaç ve kaya, ileride kazanılacak olanlar dahil tüm konumlardan uzak durur.
+  const cleared = new Set(options.cleared);
+  let legacyItems = computeLegacy(level, terrain, cleared);
+  const futureSpots = computeLegacy(level, terrain, new Set(LEGACY_LEVEL_IDS)).map((i) => i.dir);
+
   // Dekor (ağaç + kaya): yalnızca render, sim'i etkilemez
   const decor = createDecor(
     level,
@@ -101,6 +123,7 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
     options.planetRadius,
     options.tideScale,
     options.quality,
+    futureSpots,
   );
   group.add(decor.group);
 
@@ -111,8 +134,23 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
   group.add(villageVisuals.group);
 
   // Deniz fenerleri (yalnızca görsel) ve biyolüminesans parçacıkları
-  const lighthouses = createLighthouses(level, terrain, options.planetRadius, options.tideScale);
+  // Bölümün kendi fenerleri + kazanılan 1-8 fener değişikliği (aynı görsel, ek draw call yok)
+  const buildLighthouses = (): ReturnType<typeof createLighthouses> => {
+    const extra = legacyItems
+      .filter((i) => i.kind === 'lighthouse')
+      .map((i) => ({ at: legacyLatLon(i.dir) }));
+    const lv =
+      extra.length > 0
+        ? { ...level, lighthouses: [...(level.lighthouses ?? []), ...extra] }
+        : level;
+    return createLighthouses(lv, terrain, options.planetRadius, tideScale);
+  };
+  let lighthouses = buildLighthouses();
   group.add(lighthouses.group);
+
+  const legacyVisual = createLegacyVisual(options.planetRadius, options.tideScale);
+  legacyVisual.setItems(legacyItems);
+  group.add(legacyVisual.group);
   const particles = createBiolumParticles(
     options.quality,
     options.biolumColor,
@@ -162,6 +200,7 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
         frame.camera,
       );
       lighthouses.update(frame.elapsedSec);
+      legacyVisual.update(frame.frameDt);
       particles.update(world, frame.camera, frame.frameDt, options.planetRadius, tideScale);
     },
     restart(): void {
@@ -169,6 +208,23 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
       visuals.reset(world);
       villageVisuals.reset(world);
       particles.reset();
+    },
+    get legacy(): readonly LegacyItem[] {
+      return legacyItems;
+    },
+    applyClear(levelId: string): LegacyItem | null {
+      if (!cleared.has(levelId)) {
+        cleared.add(levelId);
+        const hadLighthouses = legacyItems.some((i) => i.kind === 'lighthouse');
+        legacyItems = computeLegacy(level, terrain, cleared);
+        legacyVisual.setItems(legacyItems, levelId);
+        if (hadLighthouses !== legacyItems.some((i) => i.kind === 'lighthouse')) {
+          lighthouses.dispose();
+          lighthouses = buildLighthouses();
+          group.add(lighthouses.group);
+        }
+      }
+      return legacyItems.find((i) => i.source === levelId) ?? null;
     },
     setDepthRingsVisible(visible: boolean): void {
       visuals.setDepthRingsVisible(visible);
@@ -179,6 +235,7 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
       ocean.setTideScale(scale);
       decor.setTideScale(scale);
       lighthouses.setTideScale(scale);
+      legacyVisual.setTideScale(scale);
     },
     setQuality(quality: QualityPreset): void {
       ocean.setQuality(quality);
@@ -191,6 +248,7 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
       villageVisuals.dispose();
       decor.dispose();
       lighthouses.dispose();
+      legacyVisual.dispose();
       particles.dispose();
       ocean.dispose();
       terrainVisual.dispose();

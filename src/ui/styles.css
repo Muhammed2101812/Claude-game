@@ -228,6 +228,10 @@ body {
   animation: win-card-in 0.4s ease-out 0.7s both;
 }
 
+.win-card.no-delay {
+  animation-delay: 0s;
+}
+
 .win-card[hidden] {
   display: none;
 }
