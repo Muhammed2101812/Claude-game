@@ -28,6 +28,7 @@ import { SHIP_SCALE } from '../render/ships/worldVisuals';
 import { SHIP_LENGTH } from '../render/ships/shipGeometry';
 import { latLonToDir, type Vec3 } from '../sim/vec3';
 import { createHud, type GoalCounter } from '../ui/hud';
+import { createMenus } from '../ui/menus';
 import { createAudioDirector, tideActivity } from './audioDirector';
 import { chooseLevel, nextLevelOf } from './levelSelect';
 import { createProgress } from './progress';
@@ -51,6 +52,8 @@ export interface GameHooks {
   /** Ekvatorda Ay hedefini (boylam, derece) bir sonraki tick'te verir; ışık ölçümü içindir. */
   setMoonLon(lonDeg: number): void;
   levelId(): string;
+  /** Etkin ekran: ana menü ya da oyun. */
+  mode(): 'menu' | 'playing';
   worldStatus(): string;
   /** Sim zamanı (sn): tick × dt. */
   simTime(): number;
@@ -260,9 +263,25 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     onRestart: () => restartLevel(),
     onAgain: () => restartLevel(),
     onRetry: () => restartLevel(),
-    onNext: () => loadLevel(nextLevelOf(levels, session.level)),
+    onNext: () => startLevel(nextLevelOf(levels, session.level)),
+    onMenu: () => enterMenu(),
   });
   hud.setDebugOffset(isDebug);
+
+  // --- Ekran modu: `?level=` / `?editor` menüyü atlar; aksi halde ana ekranla açılır ---
+  type Mode = 'menu' | 'playing';
+  let mode: Mode = params.has('level') || params.has('editor') ? 'playing' : 'menu';
+  /** Ana ekran arka planında Ay'ın yavaşça gezindiği boylam (derece). */
+  let menuMoonLon = 10;
+  const MENU_MOON_SPEED = 5; // derece/sn
+  const MENU_CAMERA_SPIN = 0.07; // rad/sn
+  const MENU_ZOOM = 0.78;
+  const menus = createMenus(uiRoot, {
+    onStart: () => {
+      audio.unlock();
+      startLevel(continueLevel());
+    },
+  });
 
   // --- Oturum yönetimi ---
   let session!: LevelSession;
@@ -353,6 +372,33 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     resetHud();
   };
 
+  /** Kaydedilmiş ilerlemeye göre "Devam et" bölümü: ilk kazanılmamış bölüm. */
+  const hasProgress = (): boolean => levels.some((l) => progress.isCleared(l.id));
+  const continueLevel = (): Level =>
+    levels.find((l) => !progress.isCleared(l.id)) ?? levels[levels.length - 1] ?? firstLevel;
+
+  /** Menüden (ya da bölümler arası) oyuna geçer ve bölümü baştan yükler. */
+  const startLevel = (level: Level): void => {
+    mode = 'playing';
+    menus.hide();
+    hud.setVisible(true);
+    orbitCamera.autoRotate = 0;
+    loadLevel(level);
+  };
+
+  /** Ana ekrana döner: arkada yavaş dönen gezegen ve Ay, etkileşimsiz. */
+  const enterMenu = (): void => {
+    mode = 'menu';
+    loadLevel(firstLevel);
+    hud.setVisible(false);
+    hud.setHint(false);
+    input.setMoonDragEnabled(false);
+    menuMoonLon = 10;
+    orbitCamera.autoRotate = MENU_CAMERA_SPIN;
+    orbitCamera.zoomBy(MENU_ZOOM);
+    menus.showMain({ canContinue: hasProgress() });
+  };
+
   const restartLevel = (): void => {
     session.restart();
     audioDirector.reset(session.world);
@@ -385,7 +431,9 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       getMoonTargetDir: () => session.world.bodies[0]!.target,
       onMoonTarget: (dir) => {
         // Kazanma kartı açıkken Ay sürüklemesi kapalıdır
-        if (!hud.isWinVisible && session.world.status !== 'lost') pendingMoonTarget = dir;
+        if (mode === 'playing' && !hud.isWinVisible && session.world.status !== 'lost') {
+          pendingMoonTarget = dir;
+        }
       },
       onMoonDragChange: (dragging) => {
         sfx.play(dragging ? 'moonGrab' : 'moonRelease');
@@ -424,6 +472,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
   });
 
   loadLevel(firstLevel);
+  if (mode === 'menu') enterMenu();
 
   const applyQualityTier = (tier: QualityTier): void => {
     const preset = getQualityPreset(tier);
@@ -503,10 +552,16 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
         return;
       }
       elapsedSec += dt;
+      if (mode === 'menu') {
+        menuMoonLon += MENU_MOON_SPEED * dt;
+        pendingMoonTarget = latLonToDir(0, menuMoonLon);
+        pendingCollect.length = 0;
+      }
       const target = pendingMoonTarget;
       pendingMoonTarget = null;
       session.tick(dt, target, pendingCollect);
       pendingCollect.length = 0;
+      if (mode === 'menu') return;
       audioDirector.observe(session.world);
       updateGoalCounter();
       const world = session.world;
@@ -592,7 +647,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
       },
       loadLevel: (id) => {
         const level = getLevel(id);
-        if (level) loadLevel(level);
+        if (level) startLevel(level);
       },
       restart: restartLevel,
       setView: (az, el, dist) => orbitCamera.setView(az, el, dist),
@@ -600,6 +655,7 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
         pendingMoonTarget = latLonToDir(0, lonDeg);
       },
       levelId: () => session.level.id,
+      mode: () => mode,
       worldStatus: () => session.world.status,
       simTime: () => session.world.tick / 60,
       moonLon: () => {
@@ -701,6 +757,9 @@ export function startGame(canvas: HTMLCanvasElement, uiRoot: HTMLElement): GameH
     tideScale: () => tuning.tideScale,
     loadLevel: (level, options) => {
       paused = options?.paused ?? false;
+      mode = 'playing';
+      menus.hide();
+      orbitCamera.autoRotate = 0;
       loadLevel(level, options?.keepCamera ?? false);
     },
     setPaused: (value) => {

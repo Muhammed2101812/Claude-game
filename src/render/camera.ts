@@ -112,6 +112,8 @@ export class OrbitCameraController {
   private velAzimuth = 0;
   private velElevation = 0;
   private isResetting = false;
+  /** Kendiliğinden dönüş hızı (rad/sn); ana ekran arka planı için. 0 = kapalı. */
+  autoRotate = 0;
 
   private readonly minElevation = 0.2;
   private readonly maxElevation = 1.25;
@@ -261,6 +263,8 @@ export class OrbitCameraController {
       this.velAzimuth *= damp;
       this.velElevation *= damp;
     }
+
+    if (this.autoRotate !== 0 && !isUserDragging) this.azimuth += this.autoRotate * safeDt;
 
     const zoomLerp = 1 - Math.exp(-10 * safeDt);
     this.distance = THREE.MathUtils.lerp(this.distance, this.targetDistance, zoomLerp);

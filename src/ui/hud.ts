@@ -1,10 +1,13 @@
 import type { StarSlot } from '../game/starSlots';
+import { el } from './dom';
 
 export interface HudCallbacks {
   onRestart: () => void;
   onAgain: () => void;
   onNext: () => void;
   onRetry: () => void;
+  /** Ana menüye dön. */
+  onMenu: () => void;
 }
 
 export interface WinInfo {
@@ -49,22 +52,19 @@ export interface Hud {
 
 const SHIP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 15h18l-3 5H6z" fill="currentColor"/><path d="M12 3v10M12 4l6 9h-6z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 const VILLAGER_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="6" r="3.2" fill="currentColor"/><path d="M12 10c-3.6 0-5.5 2.4-5.5 6v5h11v-6c0-3.6-1.9-5-5.5-5z" fill="currentColor"/><circle cx="19" cy="13" r="1.8" fill="#ffb547"/></svg>`;
+const MENU_ICON = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
 const RESTART_ICON = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M19 12a7 7 0 1 1-2.2-5.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19.5 3.5v4.6h-4.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  parent?: HTMLElement,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  parent?.appendChild(node);
-  return node;
-}
 
 /** DOM tabanlı Türkçe HUD: üst çubuk (hedef, bölüm adı, yeniden başlat), ipucu ve kazanma kartı. */
 export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
   const top = el('div', 'hud-top', parent);
+
+  const menuBtn = el('button', 'hud-btn', top);
+  menuBtn.type = 'button';
+  menuBtn.setAttribute('aria-label', 'Ana menü');
+  menuBtn.title = 'Ana menü';
+  menuBtn.innerHTML = MENU_ICON;
+  menuBtn.addEventListener('click', callbacks.onMenu);
 
   const goalsBox = el('div', 'hud-goals', top);
   goalsBox.setAttribute('role', 'status');
@@ -89,14 +89,15 @@ export function createHud(parent: HTMLElement, callbacks: HudCallbacks): Hud {
     return pill;
   };
 
-  const title = el('div', 'hud-title', top);
-
   const restart = el('button', 'hud-btn', top);
   restart.type = 'button';
   restart.setAttribute('aria-label', 'Yeniden başlat');
   restart.title = 'Yeniden başlat';
   restart.innerHTML = RESTART_ICON;
   restart.addEventListener('click', callbacks.onRestart);
+
+  // Uzun bölüm adı dar ekranda kesilmesin: başlık ikinci satıra geçer ve gerekirse sarılır.
+  const title = el('div', 'hud-title', top);
 
   const hint = el('div', 'hint-pill is-hidden', parent);
   hint.textContent = "Ay'ı sürükle";
