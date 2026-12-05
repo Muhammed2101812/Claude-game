@@ -744,6 +744,59 @@ async function main() {
     check(lose.errors.length === 0, `Kayıp akışı: konsol hatası: ${lose.errors.join(' | ')}`);
     await lose.context.close();
 
+    // 5b. PWA: manifest, ikonlar, SW; çevrimdışı yeniden yükleme oyunu açıyor
+    log('PWA: manifest, ikonlar ve çevrimdışı açılış');
+    {
+      const dist = resolve(ROOT, 'dist');
+      const manifestPath = resolve(dist, 'manifest.webmanifest');
+      check(existsSync(manifestPath), 'dist/manifest.webmanifest yok');
+      check(existsSync(resolve(dist, 'sw.js')), 'dist/sw.js yok');
+      if (existsSync(manifestPath)) {
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+        check(manifest.name === 'Gelgit', 'manifest adı "Gelgit" olmalı');
+        check(manifest.display === 'standalone', 'manifest display standalone olmalı');
+        check(manifest.orientation === 'portrait', 'manifest orientation portrait olmalı');
+        check(manifest.theme_color === '#0B1026', 'manifest tema rengi #0B1026 olmalı');
+        const sizes = manifest.icons.map((i) => `${i.sizes}${i.purpose ? `:${i.purpose}` : ''}`);
+        for (const want of ['192x192', '512x512', '512x512:maskable']) {
+          check(sizes.includes(want), `manifest ikonu eksik: ${want}`);
+        }
+        for (const icon of manifest.icons) {
+          check(existsSync(resolve(dist, icon.src)), `ikon dosyası yok: ${icon.src}`);
+        }
+      }
+      check(existsSync(resolve(dist, 'icons/apple-touch-icon.png')), 'apple-touch-icon yok');
+      const pwaContext = await browser.newContext({ viewport: VIEWPORT });
+      const pwa = await pwaContext.newPage();
+      const pwaErrors = [];
+      pwa.on('console', (m) => {
+        if (m.type() === 'error') pwaErrors.push(m.text());
+      });
+      pwa.on('pageerror', (e) => pwaErrors.push(`pageerror: ${e.message}`));
+      await pwa.goto(`${baseUrl}/?hooks&level=1-1`);
+      await pwa.waitForFunction(() => window.__gelgit !== undefined, null, { timeout: 30000 });
+      const swReady = await pwa.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        return reg.active !== null;
+      });
+      check(swReady, 'service worker etkinleşmedi');
+      // İlk yüklemede SW sayfayı `clientsClaim` ile devralır; yoksa bir kez yenile
+      await pwa.reload();
+      await pwa.waitForFunction(() => window.__gelgit !== undefined, null, { timeout: 30000 });
+      check(
+        await pwa.evaluate(() => navigator.serviceWorker.controller !== null),
+        'sayfa service worker denetiminde değil',
+      );
+      await pwaContext.setOffline(true);
+      await pwa.reload();
+      await pwa.waitForFunction(() => window.__gelgit !== undefined, null, { timeout: 30000 });
+      check((await hook(pwa, 'levelId')) === '1-1', 'çevrimdışı yeniden yükleme 1-1 açmalı');
+      await pwa.waitForTimeout(800);
+      await shot(pwa, 'f43-offline');
+      check(pwaErrors.length === 0, `PWA: konsol hatası: ${pwaErrors.join(' | ')}`);
+      await pwaContext.close();
+    }
+
     // 6. Üçgen bütçesi (yüksek kalite) ve editörün prod paketinde olmaması
     log('Üçgen bütçesi ve editör dışlama');
     const tri = await openPage(browser, baseUrl, 'level=dev-koy');

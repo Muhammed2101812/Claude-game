@@ -20,4 +20,18 @@ function bootstrap(): void {
   }
 }
 
+/**
+ * Çevrimdışı çalışma için service worker (yalnızca prod; dev sunucusunda kaydedilmez). Yeni sürüm
+ * indirilince bekler ve bir sonraki açılışta etkinleşir; çalışan sayfa asla yenilenmez.
+ */
+function registerServiceWorker(): void {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((error: unknown) => {
+      console.warn('Service worker kaydedilemedi:', error);
+    });
+  });
+}
+
 bootstrap();
+registerServiceWorker();

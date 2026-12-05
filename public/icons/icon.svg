@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#1B2552"/>
+      <stop offset="1" stop-color="#0B1026"/>
+    </radialGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3FC1C9"/>
+      <stop offset="1" stop-color="#0E3B5C"/>
+    </linearGradient>
+    <clipPath id="disc"><circle cx="256" cy="256" r="236"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(0 0) scale(1)">
+    <!-- hilal: büyük daireden kaydırılmış daire çıkarılır -->
+    <mask id="cres">
+      <rect width="512" height="512" fill="black"/>
+      <circle cx="256" cy="200" r="112" fill="white"/>
+      <circle cx="298" cy="178" r="102" fill="black"/>
+    </mask>
+    <rect width="512" height="512" fill="#FFF4D6" mask="url(#cres)"/>
+    <!-- kabaran su: dalgalı üst çizgi, dairenin içinde -->
+    <g clip-path="url(#disc)">
+      <path d="M0 330 C 70 296, 120 296, 180 328 S 300 360, 360 326 S 460 296, 512 322 V512 H0 Z"
+            fill="url(#water)"/>
+      <path d="M0 330 C 70 296, 120 296, 180 328 S 300 360, 360 326 S 460 296, 512 322"
+            fill="none" stroke="#E8F1F2" stroke-width="7" stroke-linecap="round" opacity="0.9"/>
+    </g>
+  </g>
+</svg>
