@@ -1,0 +1,130 @@
+{
+  "id": "2-10",
+  "name": "Festival",
+  "chapter": 2,
+  "planet": {
+    "radius": 10,
+    "seed": 1337,
+    "seabed": {
+      "depth": -2.0,
+      "noiseAmp": 0.3,
+      "noiseFreq": 1.6
+    }
+  },
+  "terrain": [
+    {
+      "type": "island",
+      "at": [24, 34],
+      "radius": 17,
+      "height": 1.0,
+      "softness": 0.5
+    },
+    {
+      "type": "island",
+      "at": [26, 92],
+      "radius": 17,
+      "height": 1.0,
+      "softness": 0.5
+    },
+    {
+      "type": "sandbar",
+      "from": [24, 34],
+      "to": [26, 92],
+      "width": 5,
+      "height": -0.25,
+      "softness": 0.7
+    },
+    {
+      "type": "reef",
+      "at": [-12, -26],
+      "radius": 5,
+      "height": -0.3,
+      "softness": 0.6
+    },
+    {
+      "type": "reef",
+      "at": [-14, 30],
+      "radius": 5,
+      "height": -0.3,
+      "softness": 0.6
+    }
+  ],
+  "bodies": [
+    {
+      "kind": "moon",
+      "amp": 1.0,
+      "orbit": "equatorial",
+      "start": 10,
+      "response": 2.6
+    }
+  ],
+  "ships": [
+    {
+      "at": [-6, 44],
+      "draft": 0.6
+    }
+  ],
+  "harbors": [
+    {
+      "at": [0, 90],
+      "radius": 5
+    }
+  ],
+  "goals": {
+    "primary": [
+      {
+        "type": "shipsDocked",
+        "count": 1
+      },
+      {
+        "type": "villagersArrived",
+        "count": 6
+      }
+    ],
+    "stars": [
+      {
+        "type": "noFlood"
+      },
+      {
+        "type": "collect",
+        "id": "pearl"
+      },
+      {
+        "type": "moonTravelMax",
+        "deg": 175
+      }
+    ]
+  },
+  "villages": [
+    {
+      "at": [26, 92],
+      "base": 0.5,
+      "floodTime": 12
+    }
+  ],
+  "paths": {
+    "nodes": [
+      [25.3, 39.6],
+      [28.1, 62.7],
+      [26.9, 86.3]
+    ],
+    "edges": [
+      [0, 1],
+      [1, 2]
+    ]
+  },
+  "villagers": [
+    {
+      "from": 0,
+      "to": 2,
+      "count": 6,
+      "startsAfter": "shipsDocked"
+    }
+  ],
+  "collectibles": [
+    {
+      "type": "pearl",
+      "at": [-12, -26]
+    }
+  ]
+}

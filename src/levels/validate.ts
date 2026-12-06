@@ -1,5 +1,5 @@
 import type { Level } from './schema';
-import { LEVEL_KEYS, TUTORIAL_IDS } from './schema';
+import { LEVEL_KEYS, TUTORIAL_IDS, VILLAGER_START_CONDITIONS } from './schema';
 
 export type ValidationResult =
   | { readonly ok: true; readonly level: Level }
@@ -256,7 +256,13 @@ function validatePaths(c: Collector, root: Obj): number {
 }
 
 /** `villagers`: grup sayısı toplamını (köylü sayısı) döndürür. */
-function validateVillagers(c: Collector, root: Obj, nodeCount: number): number {
+function validateVillagers(
+  c: Collector,
+  root: Obj,
+  nodeCount: number,
+  shipCount: number,
+  harborCount: number,
+): number {
   if (root['villagers'] === undefined) return 0;
   const list = c.array(root, 'villagers', '');
   if (!list) return 0;
@@ -270,7 +276,23 @@ function validateVillagers(c: Collector, root: Obj, nodeCount: number): number {
       c.add(p, 'nesne olmalı');
       return;
     }
-    c.noUnknownKeys(raw, ['from', 'to', 'count'], p);
+    c.noUnknownKeys(raw, ['from', 'to', 'count', 'startsAfter'], p);
+    const startsAfter = raw['startsAfter'];
+    if (startsAfter !== undefined) {
+      if (
+        typeof startsAfter !== 'string' ||
+        !(VILLAGER_START_CONDITIONS as readonly string[]).includes(startsAfter)
+      ) {
+        c.add(
+          join(p, 'startsAfter'),
+          `bilinmeyen koşul; geçerli: ${VILLAGER_START_CONDITIONS.join(', ')}`,
+        );
+      } else if (startsAfter === 'shipsDocked' && (shipCount < 1 || harborCount < 1)) {
+        c.add(join(p, 'startsAfter'), "'shipsDocked' için bölümde en az bir gemi ve liman olmalı");
+      } else if (startsAfter === 'previousGroup' && i === 0) {
+        c.add(join(p, 'startsAfter'), "'previousGroup' ilk grupta kullanılamaz");
+      }
+    }
     nodeIndex(c, raw, 'from', p, nodeCount);
     nodeIndex(c, raw, 'to', p, nodeCount);
     c.num(raw, 'count', p, { min: 1 });
@@ -296,6 +318,21 @@ function validateVillages(c: Collector, root: Obj): void {
     c.latLon(raw['at'], join(p, 'at'));
     c.num(raw, 'base', p);
     c.num(raw, 'floodTime', p, { gt: 0 });
+  });
+}
+
+function validateArches(c: Collector, root: Obj): void {
+  if (root['arches'] === undefined) return;
+  const list = c.array(root, 'arches', '');
+  list?.forEach((raw, i) => {
+    const p = `arches[${i}]`;
+    if (!isObj(raw)) {
+      c.add(p, 'nesne olmalı');
+      return;
+    }
+    c.noUnknownKeys(raw, ['at', 'heading'], p);
+    c.latLon(raw['at'], join(p, 'at'));
+    c.num(raw, 'heading', p);
   });
 }
 
@@ -411,6 +448,7 @@ export function validateLevel(data: unknown): ValidationResult {
 
   // harbors
   const harbors = c.array(data, 'harbors', '');
+  const harborCount = harbors?.length ?? 0;
   if (harbors) {
     harbors.forEach((raw, i) => {
       const path = `harbors[${i}]`;
@@ -426,9 +464,10 @@ export function validateLevel(data: unknown): ValidationResult {
 
   // Faz 3 alanları (goals bunlara bağlı olduğu için önce doğrulanır)
   const nodeCount = validatePaths(c, data);
-  const villagerCount = validateVillagers(c, data, nodeCount);
+  const villagerCount = validateVillagers(c, data, nodeCount, shipCount, harborCount);
   validateVillages(c, data);
   validateLighthouses(c, data);
+  validateArches(c, data);
   const collectibleIds = validateCollectibles(c, data);
 
   // goals

@@ -12,8 +12,8 @@ import { angleDeg, offsetPoint } from './decorPlacement';
  * olmayan bölümlerde (ör. 1-1) görünür değişiklik yoktur. Yalnızca render; sim'i etkilemez.
  */
 
-export type LegacyReward = 'house' | 'window' | 'lighthouse' | 'lanterns';
-export type LegacyKind = 'house' | 'lighthouse' | 'lanterns';
+export type LegacyReward = 'house' | 'window' | 'lighthouse' | 'lanterns' | 'festival';
+export type LegacyKind = 'house' | 'lighthouse' | 'lanterns' | 'festival';
 
 export interface LegacyItem {
   /** Bu öğeyi en son değiştiren bölümün kimliği (ev ilk yapıldığında ya da penceresi yandığında). */
@@ -38,12 +38,14 @@ export const LEGACY_LEVEL_IDS: readonly string[] = SLOT_COUNTS.flatMap(([chapter
 );
 
 /**
- * Bölüm başına ödül: 1-8 sonunda fener yanar, 2-5 sonunda köy meydanında fenerler; diğerlerinde
- * tek sayılı bölümler yeni bir ev, çift sayılılar bir evin penceresini yakar.
+ * Bölüm başına ödül: 1-8 sonunda fener yanar, 2-5 sonunda köy meydanında fenerler, 2-10 sonunda
+ * (bölümün finali) büyük fener festivali; diğerlerinde tek sayılı bölümler yeni bir ev, çift
+ * sayılılar bir evin penceresini yakar.
  */
 export function rewardOf(levelId: string): LegacyReward {
   if (levelId === '1-8') return 'lighthouse';
   if (levelId === '2-5') return 'lanterns';
+  if (levelId === '2-10') return 'festival';
   const n = Number(levelId.split('-')[1]);
   return Number.isFinite(n) && n % 2 === 0 ? 'window' : 'house';
 }
@@ -57,6 +59,8 @@ export const LEGACY_MIN_GROUND_FRACTION = 0.9;
 
 /** Öğelerin arasında bırakılan en az açı (derece) ve öbür yapılara uzaklıklar. */
 export const LEGACY_SPACING_DEG = 4;
+/** Festival alanı büyüktür: diğer öğelerden bu kadar uzak durur. */
+export const FESTIVAL_SPACING_DEG = 9;
 const CLEAR_PATH_DEG = 3;
 const CLEAR_VILLAGE_DEG = 8;
 const CLEAR_HARBOR_EXTRA_DEG = 3;
@@ -79,6 +83,7 @@ function findSpot(
   source: string,
   taken: readonly Vec3[],
   nearVillage: boolean,
+  spacingDeg: number = LEGACY_SPACING_DEG,
 ): Spot | null {
   const islands = level.terrain.filter((s) => s.type === 'island');
   if (islands.length === 0) return null;
@@ -105,7 +110,7 @@ function findSpot(
     for (const v of villages) if (angleDeg(dir, v) < CLEAR_VILLAGE_DEG) return null;
     for (const h of harbors) if (angleDeg(dir, h.dir) < h.clear) return null;
     for (const l of lighthouses) if (angleDeg(dir, l) < CLEAR_LIGHTHOUSE_DEG) return null;
-    for (const q of taken) if (angleDeg(dir, q) < LEGACY_SPACING_DEG) return null;
+    for (const q of taken) if (angleDeg(dir, q) < spacingDeg) return null;
     return { dir, ground, yaw: rng.range(0, Math.PI * 2) };
   };
 
@@ -158,7 +163,15 @@ export function computeLegacy(
   for (const id of LEGACY_LEVEL_IDS) {
     // Pencere ödülünün kendi yeri yoktur: mevcut bir evi yakar (ev yoksa görünür değişiklik olmaz).
     if (rewardOf(id) === 'window') continue;
-    const spot = findSpot(level, terrain, id, taken, rewardOf(id) === 'lanterns');
+    const reward = rewardOf(id);
+    const spot = findSpot(
+      level,
+      terrain,
+      id,
+      taken,
+      reward === 'lanterns' || reward === 'festival',
+      reward === 'festival' ? FESTIVAL_SPACING_DEG : LEGACY_SPACING_DEG,
+    );
     if (!spot) continue;
     spots.set(id, spot);
     taken.push(spot.dir);
@@ -180,8 +193,7 @@ export function computeLegacy(
     }
     const spot = spots.get(id);
     if (!spot) continue;
-    const kind: LegacyKind =
-      reward === 'lighthouse' ? 'lighthouse' : reward === 'lanterns' ? 'lanterns' : 'house';
+    const kind: LegacyKind = reward;
     items.push({
       source: id,
       kind,

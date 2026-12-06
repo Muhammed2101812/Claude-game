@@ -20,11 +20,15 @@ export interface LegacyVisual {
 }
 
 const MAX_HOUSES = 16;
-const MAX_POSTS = 12;
-const MAX_LIGHTS = 40;
+const MAX_POSTS = 24;
+const MAX_LIGHTS = 64;
 /** Meydan fenerlerinin halka yarıçapı ve sayısı (dünya birimi / adet). */
 const LANTERN_RING_RADIUS = 0.5;
 const LANTERNS_PER_SQUARE = 5;
+/** Fener festivali (2-10): daha geniş halka, daha çok direk ve havada süzülen fenerler. */
+const FESTIVAL_RING_RADIUS = 0.95;
+const FESTIVAL_POSTS = 10;
+const FESTIVAL_FLOATERS = 8;
 const POP_SECONDS = 0.9;
 /** Okunabilirlik için tüm öğelerin ölçeği (telefonda gezegen ~370 px yarıçaplı görünür). */
 const LEGACY_SCALE = 1.8;
@@ -150,6 +154,34 @@ export function createLegacyVisual(planetRadius: number, initialTideScale: numbe
         if (it.lit && l < MAX_LIGHTS) {
           // Pencere ışığı: evin ön yüzünde, yerel +Z yönünde; ev ölçeğiyle birlikte büyür
           local.makeScale(0.9, 0.9, 0.35).setPosition(0, 0.12, 0.155);
+          lightMatrix.copy(m).multiply(local);
+          lights.setMatrixAt(l, lightMatrix);
+          l += 1;
+        }
+      } else if (it.kind === 'festival') {
+        // Fener festivali: geniş halkada direkler + tepelerinde ışık, ortada süzülen fenerler
+        for (let i = 0; i < FESTIVAL_POSTS; i += 1) {
+          if (p >= MAX_POSTS || l >= MAX_LIGHTS) break;
+          const a = (i / FESTIVAL_POSTS) * Math.PI * 2;
+          const ox = Math.cos(a) * FESTIVAL_RING_RADIUS;
+          const oz = Math.sin(a) * FESTIVAL_RING_RADIUS;
+          frame.compose(m, k, radius, -0.02);
+          local.makeTranslation(ox, 0, oz);
+          lightMatrix.copy(m).multiply(local);
+          posts.setMatrixAt(p, lightMatrix);
+          p += 1;
+          local.makeTranslation(ox, 0.28, oz);
+          lightMatrix.copy(m).multiply(local);
+          lights.setMatrixAt(l, lightMatrix);
+          l += 1;
+        }
+        for (let i = 0; i < FESTIVAL_FLOATERS; i += 1) {
+          if (l >= MAX_LIGHTS) break;
+          const a = (i / FESTIVAL_FLOATERS) * Math.PI * 2 + 0.4;
+          const r = 0.25 + (0.5 * ((i * 5) % 8)) / 8;
+          const y = 0.5 + 0.18 * (i % 3);
+          frame.compose(m, k, radius, -0.02);
+          local.makeTranslation(Math.cos(a) * r, y, Math.sin(a) * r);
           lightMatrix.copy(m).multiply(local);
           lights.setMatrixAt(l, lightMatrix);
           l += 1;

@@ -37,7 +37,7 @@ describe('nextLevelOf', () => {
     expect(nextLevelOf(levels, levels[levels.length - 1]!).id).toBe('1-1');
   });
 
-  it('oyun sırası 1-1…1-8, 2-1…2-5; geliştirme bölümleri sıraya girmez', () => {
+  it('oyun sırası 1-1…1-8, 2-1…2-10; geliştirme bölümleri sıraya girmez', () => {
     expect(levels.map((l) => l.id)).toEqual([
       '1-1',
       '1-2',
@@ -52,6 +52,11 @@ describe('nextLevelOf', () => {
       '2-3',
       '2-4',
       '2-5',
+      '2-6',
+      '2-7',
+      '2-8',
+      '2-9',
+      '2-10',
     ]);
     expect(getLevel('dev-koy')).toBeDefined();
     expect(levels.some((l) => l.id.startsWith('dev'))).toBe(false);
@@ -62,12 +67,31 @@ describe('buildLevelMap (bölüm seçimi)', () => {
   const none = (): number => 0;
   const never = (): boolean => false;
 
-  it('iki bölüm: 8 ve 10 yuva; 2-6…2-10 henüz yok ("yakında")', () => {
+  it('iki bölüm: 8 ve 10 yuva; 18 bölümün hepsi gerçek (yakında yuvası yok)', () => {
     const map = buildLevelMap(levels, none, never);
     expect(map.map((c) => c.slots.length)).toEqual([8, 10]);
+    expect(map.flatMap((c) => c.slots).every((s) => s.level !== null && s.status !== 'soon')).toBe(
+      true,
+    );
+  });
+
+  it('yazılmamış yuva hâlâ "yakında" görünür (bölüm listesi eksikse)', () => {
+    const map = buildLevelMap(levels.slice(0, 13), none, never);
     const ch2 = map[1]!.slots;
     expect(ch2.slice(0, 5).every((s) => s.level !== null)).toBe(true);
     expect(ch2.slice(5).map((s) => s.status)).toEqual(Array(5).fill('soon'));
+  });
+
+  it('2-6…2-10 sırayla açılır: her biri öncekinin kazanılmasını bekler', () => {
+    const ids = ['2-5', '2-6', '2-7', '2-8', '2-9', '2-10'];
+    const cleared = new Set(['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8']);
+    for (const id of ['2-1', '2-2', '2-3', '2-4']) cleared.add(id);
+    for (let i = 0; i < ids.length; i += 1) {
+      const slots = buildLevelMap(levels, none, (x) => cleared.has(x)).flatMap((c) => c.slots);
+      expect(slots.find((s) => s.id === ids[i])!.status).toBe('open');
+      if (i + 1 < ids.length) expect(slots.find((s) => s.id === ids[i + 1])!.status).toBe('locked');
+      cleared.add(ids[i]!);
+    }
   });
 
   it('hiç kazanılmadıysa yalnızca 1-1 açık, gerisi kilitli', () => {
@@ -94,7 +118,14 @@ describe('buildLevelMap (bölüm seçimi)', () => {
     );
     expect(slots[0]!.stars).toBe(2);
     expect(slots.find((s) => s.id === '2-5')!.status).toBe('open');
-    expect(slots.find((s) => s.id === '2-6')!.status).toBe('soon');
+    expect(slots.find((s) => s.id === '2-10')!.status).toBe('open');
+    const partial = buildLevelMap(levels.slice(0, 13), none, never, true).flatMap((c) => c.slots);
+    expect(partial.find((s) => s.id === '2-6')!.status).toBe('soon');
+  });
+
+  it('"Sonraki" 2-10’dan sonra yok (null): çağıran bölüm haritasını açar', () => {
+    expect(nextLevelInOrder(levels, getLevel('2-9')!)?.id).toBe('2-10');
+    expect(nextLevelInOrder(levels, getLevel('2-10')!)).toBeNull();
   });
 });
 

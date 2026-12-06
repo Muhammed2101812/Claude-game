@@ -1,4 +1,4 @@
-import type { Level, TutorialId } from '../levels/schema';
+import type { Level, TutorialId, VillagerStartCondition } from '../levels/schema';
 import { validateLevel, type ValidationResult } from '../levels/validate';
 
 /**
@@ -38,10 +38,12 @@ export interface Draft {
   villages: { at: LL; base: number; floodTime: number }[];
   nodes: LL[];
   edges: [number, number][];
-  villagers: { from: number; to: number; count: number }[];
+  villagers: { from: number; to: number; count: number; startsAfter?: VillagerStartCondition }[];
   pearls: { at: LL; id: string }[];
   /** Deniz fenerleri (yalnızca görsel); editörde eklenmez ama dışa aktarımda kaybolmaz. */
   lighthouses: { at: LL }[];
+  /** Kemer dekorları (yalnızca görsel); editörde eklenmez ama dışa aktarımda kaybolmaz. */
+  arches: { at: LL; heading: number }[];
   /** Yıldız hedefi anahtarları (ana hedefler öğelerden otomatik türetilir). */
   stars: { noFlood: boolean; collect: boolean; moonTravelMax: number };
   tutorial?: TutorialId;
@@ -106,6 +108,7 @@ export function createBlankDraft(): Draft {
     villagers: [],
     pearls: [],
     lighthouses: [],
+    arches: [],
     stars: { noFlood: false, collect: false, moonTravelMax: 0 },
   };
 }
@@ -353,6 +356,9 @@ export function draftToJson(d: Draft): Record<string, unknown> {
   if (d.lighthouses.length > 0) {
     out['lighthouses'] = d.lighthouses.map((l) => ({ at: roundLL(l.at) }));
   }
+  if (d.arches.length > 0) {
+    out['arches'] = d.arches.map((a) => ({ at: roundLL(a.at), heading: a.heading }));
+  }
   out['goals'] =
     goals.stars.length > 0
       ? { primary: goals.primary, stars: goals.stars }
@@ -419,6 +425,7 @@ export function levelToDraft(level: Level): Draft {
     id: c.id ?? c.type,
   }));
   d.lighthouses = (level.lighthouses ?? []).map((l) => ({ at: [l.at[0], l.at[1]] }));
+  d.arches = (level.arches ?? []).map((a) => ({ at: [a.at[0], a.at[1]], heading: a.heading }));
   for (const g of level.goals.stars ?? []) {
     if (g.type === 'noFlood') d.stars.noFlood = true;
     else if (g.type === 'collect') d.stars.collect = true;

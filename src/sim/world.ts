@@ -27,6 +27,11 @@ export interface World {
   /** Yol ağı (yoksa boş) ve köylüler. */
   readonly paths: PathNetwork;
   readonly villagers: Villager[];
+  /**
+   * Köylü grubu başına yola çıkış izni (1 = serbest). `startsAfter` koşulu olmayan gruplar hep 1;
+   * koşullu gruplar koşul sağlanınca 1 olur. Her tick yeniden hesaplanır (koşullar kalıcıdır).
+   */
+  readonly groupReleased: Uint8Array;
   readonly villages: Village[];
   readonly collectibles: Collectible[];
   /** Bölüm boyunca herhangi bir köyün ulaştığı en yüksek sel sayacı (`noFlood`). */
@@ -77,6 +82,7 @@ export function createWorld(
     harbors: level.harbors.map(createHarbor),
     paths,
     villagers: createVillagers(level.villagers, paths),
+    groupReleased: new Uint8Array(level.villagers?.length ?? 0).fill(1),
     villages: (level.villages ?? []).map(createVillage),
     collectibles: (level.collectibles ?? []).map((c) => createCollectible(c, terrain)),
     peakFlood: 0,
@@ -99,12 +105,39 @@ function angleBetween(a: Vec3, b: Vec3): number {
 }
 
 /**
+ * Köylü gruplarının `startsAfter` koşullarını değerlendirir. `shipsDocked`: tüm gemiler yanaştı;
+ * `previousGroup`: önceki grubun tüm köylüleri vardı. Her iki koşul da kalıcıdır (yanaşma ve varış
+ * geri alınmaz), bu yüzden her tick yeniden hesaplamak yeterlidir.
+ */
+function updateGroupGates(world: World): void {
+  const specs = world.level.villagers;
+  if (!specs) return;
+  for (let g = 0; g < specs.length; g += 1) {
+    const cond = specs[g]!.startsAfter;
+    if (cond === 'shipsDocked') {
+      let all = world.ships.length > 0;
+      for (let i = 0; all && i < world.ships.length; i += 1) {
+        if (world.ships[i]!.state !== 'docked') all = false;
+      }
+      world.groupReleased[g] = all ? 1 : 0;
+    } else if (cond === 'previousGroup' && g > 0) {
+      let all = true;
+      for (let i = 0; all && i < world.villagers.length; i += 1) {
+        const v = world.villagers[i]!;
+        if (v.group === g - 1 && v.state !== 'arrived') all = false;
+      }
+      world.groupReleased[g] = all ? 1 : 0;
+    }
+  }
+}
+
+/**
  * Dünyayı bir sabit adım ilerletir. Sıra sabittir:
  *   1. girdi   – Ay hedefleri işlenir, `moonTravelDeg` birikir
  *   2. cisimler – `stepBodies` (gecikmeli yön/genlik)
  *   3. gemiler  – `stepShips`
  *   4. limanlar – `stepHarbors`
- *   5. köylüler – `stepVillagers` (yol ağı, rota, yürüme/geri kaçma)
+ *   5. köylüler – grup koşulları, `stepVillagers` (yol ağı, rota, yürüme/geri kaçma)
  *   6. sel      – `stepFloods` → kaybetme (yalnızca oyun sürerken)
  *   7. toplanabilirler – `stepCollectibles` (girdideki `collect` istekleri)
  *   8. hedefler – `evaluateGoals` → kazanma (kaybetme aynı tick'te öncelikli)
@@ -135,7 +168,8 @@ export function tickWorld(world: World, input: WorldInput, dt: number): void {
   stepHarbors(world.ships, world.harbors, dt);
 
   // 5. Köylüler (sonuç dondurulduktan sonra da animasyon için sürer)
-  stepVillagers(world.villagers, world.paths, world.bodies, world.terrain, dt);
+  updateGroupGates(world);
+  stepVillagers(world.villagers, world.paths, world.bodies, world.terrain, dt, world.groupReleased);
 
   // 6. Sel: sayaç dolan köy kaybedilir; sonuç dondurulur (kaybetme kazanmaya göre öncelikli)
   if (world.status === 'playing') {

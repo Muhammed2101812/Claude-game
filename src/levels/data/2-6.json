@@ -1,0 +1,82 @@
+{
+  "id": "2-6",
+  "name": "Batık",
+  "chapter": 2,
+  "planet": {
+    "radius": 10,
+    "seed": 1337,
+    "seabed": {
+      "depth": -2.0,
+      "noiseAmp": 0.3,
+      "noiseFreq": 1.6
+    }
+  },
+  "terrain": [
+    {
+      "type": "island",
+      "at": [26, 74],
+      "radius": 14,
+      "height": 1.0,
+      "softness": 0.5
+    },
+    {
+      "type": "reef",
+      "at": [-2, 64],
+      "radius": 7,
+      "height": -0.3,
+      "softness": 0.6
+    },
+    {
+      "type": "reef",
+      "at": [-15, 56],
+      "radius": 5,
+      "height": -0.3,
+      "softness": 0.6
+    }
+  ],
+  "bodies": [
+    {
+      "kind": "moon",
+      "amp": 1.0,
+      "orbit": "equatorial",
+      "start": -5,
+      "response": 2.6
+    }
+  ],
+  "ships": [
+    {
+      "at": [2, 25],
+      "draft": 0.6
+    }
+  ],
+  "harbors": [
+    {
+      "at": [0, 104],
+      "radius": 5
+    }
+  ],
+  "collectibles": [
+    {
+      "type": "pearl",
+      "at": [-15, 56]
+    }
+  ],
+  "goals": {
+    "primary": [
+      {
+        "type": "shipsDocked",
+        "count": 1
+      }
+    ],
+    "stars": [
+      {
+        "type": "collect",
+        "id": "pearl"
+      },
+      {
+        "type": "moonTravelMax",
+        "deg": 200
+      }
+    ]
+  }
+}

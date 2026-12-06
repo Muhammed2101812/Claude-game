@@ -63,11 +63,25 @@ export interface LevelPaths {
   readonly edges: readonly (readonly [number, number])[];
 }
 
+/**
+ * Köylü grubunun yola çıkış koşulu (isteğe bağlı):
+ *  - `shipsDocked`: bölümdeki tüm gemiler yanaşana kadar grup bekler (2-9 Liman Pazarı).
+ *  - `previousGroup`: listedeki bir önceki grubun tüm köylüleri hedefine varana kadar bekler
+ *    (2-8 Köprüsüz: yollar sırayla açılmalı). İlk grupta kullanılamaz.
+ */
+export type VillagerStartCondition = 'shipsDocked' | 'previousGroup';
+export const VILLAGER_START_CONDITIONS: readonly VillagerStartCondition[] = [
+  'shipsDocked',
+  'previousGroup',
+];
+
 /** Köylü grubu: `from` düğümünden `to` düğümüne `count` köylü. */
 export interface LevelVillagers {
   readonly from: number;
   readonly to: number;
   readonly count: number;
+  /** Verilmezse grup hemen (yol açıldıkça) yürür. */
+  readonly startsAfter?: VillagerStartCondition;
 }
 
 export interface LevelCollectible {
@@ -80,6 +94,16 @@ export interface LevelCollectible {
 /** Deniz feneri: yalnızca görsel (kule, dönen huzme); hedef mantığını etkilemez. */
 export interface LevelLighthouse {
   readonly at: LatLon;
+}
+
+/**
+ * Kemer (arch) dekoru: bir yolun üstündeki kayalık geçidi (2-7 Gelgit Mağarası) görsel olarak
+ * belirtir. Yalnızca görsel; sim'i etkilemez. `heading`: kemerin açıklığının baktığı yön (derece,
+ * 0 = kuzey, 90 = doğu); yolun yönüne dik tarafı yani yürüyüş yönü boyunca bakar.
+ */
+export interface LevelArch {
+  readonly at: LatLon;
+  readonly heading: number;
 }
 
 /**
@@ -109,6 +133,7 @@ export interface Level {
   readonly villagers?: readonly LevelVillagers[];
   readonly collectibles?: readonly LevelCollectible[];
   readonly lighthouses?: readonly LevelLighthouse[];
+  readonly arches?: readonly LevelArch[];
   readonly tutorial?: TutorialId;
 }
 
@@ -127,5 +152,6 @@ export const LEVEL_KEYS: readonly string[] = [
   'villagers',
   'collectibles',
   'lighthouses',
+  'arches',
   'tutorial',
 ];

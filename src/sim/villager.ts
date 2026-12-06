@@ -82,7 +82,8 @@ function depart(v: Villager, net: PathNetwork, hop: number, carryDeg: number): v
 
 /**
  * Köylüleri bir adım ilerletir (önce geçilebilirlik güncellenir).
- *  - `waiting`: şu an tamamen geçilebilir en kısa yol varsa (ve sıra beklemesi bittiyse) yürür.
+ *  - `waiting`: şu an tamamen geçilebilir en kısa yol varsa (ve sıra beklemesi bittiyse, ayrıca
+ *    grubun `startsAfter` koşulu `released` ile açıldıysa) yürür.
  *  - `walking`: sabit hızla ilerler; her düğümde rota yeniden hesaplanır. Ayağının altı ıslanırsa
  *    `retreating`; hedef düğüme varınca `arrived`.
  *  - `retreating`: son düğüme ×1.5 hızla koşar, orada `waiting` olur.
@@ -94,6 +95,7 @@ export function stepVillagers(
   bodies: readonly TideBody[],
   terrain: TerrainHeightFn,
   dt: number,
+  released?: Uint8Array,
 ): void {
   if (villagers.length === 0) return;
   updatePassability(net, bodies);
@@ -110,6 +112,8 @@ export function stepVillagers(
           v.pos = net.nodes[v.node]!;
           break;
         }
+        // `startsAfter` koşulu sağlanmadıysa grup hiç yola çıkmaz (sıra sayacı da durur)
+        if (released !== undefined && released[v.group] === 0) break;
         const hop = nextHop(net, v.node, v.target);
         if (hop < 0) break; // yol yok: bekle (sıra sayacı da durur)
         if (v.holdoff > 0) {

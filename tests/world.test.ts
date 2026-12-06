@@ -148,3 +148,132 @@ describe('canlı gemi ayarı (lil-gui Gemi klasörü)', () => {
     expect(run(100)).not.toBe(run(null));
   });
 });
+
+describe('köylü grubu startsAfter: shipsDocked', () => {
+  // Ekvatorda iki ada, kuru yol: Ay (0, 125)'te kuru. Gemi (0, 20)'de, liman (0, 0)'da.
+  function gatedLevel() {
+    return makeLevel({
+      terrain: [
+        { type: 'island', at: [40, 0], radius: 6, height: 1.5 },
+        { type: 'island', at: [40, 70], radius: 6, height: 1.5 },
+        { type: 'sandbar', from: [40, 0], to: [40, 70], width: 6, height: 0.5, softness: 0.3 },
+      ],
+      bodies: [{ kind: 'moon', amp: 1, orbit: 'equatorial', start: 0, response: 2.8 }],
+      paths: {
+        nodes: [
+          [40, 0],
+          [40, 70],
+        ],
+        edges: [[0, 1]],
+      },
+      villagers: [{ from: 0, to: 1, count: 1, startsAfter: 'shipsDocked' }],
+      goals: {
+        primary: [
+          { type: 'shipsDocked', count: 1 },
+          { type: 'villagersArrived', count: 1 },
+        ],
+      },
+    });
+  }
+
+  it('gemi yanaşmadan köylü yola çıkmaz; yol açık olsa bile bekler', () => {
+    const level = gatedLevel();
+    const w = createWorld(level, terrainOf(level));
+    // Ay yola tam tepeden uzak bir yerde tutulur: yol kuru, gemi ise limandan uzaktadır
+    const away = { moonTargets: [latLonToDir(0, 90)] };
+    tickWorld(w, away, DT);
+    for (let i = 0; i < 1200; i += 1) tickWorld(w, { moonTargets: [null] }, DT);
+    expect(w.ships[0]!.state).not.toBe('docked');
+    expect(w.groupReleased[0]).toBe(0);
+    expect(w.villagers[0]!.state).toBe('waiting');
+  });
+
+  it('gemi yanaşınca grup serbest kalır ve köylü yürüyüp varır', () => {
+    const level = gatedLevel();
+    const w = createWorld(level, terrainOf(level));
+    // Ay'ı gemiye (20°) ve sonra limana sürükleyerek gemiyi yanaştır
+    tickWorld(w, { moonTargets: [latLonToDir(0, 20)] }, DT);
+    for (let i = 0; i < 60; i += 1) tickWorld(w, { moonTargets: [null] }, DT);
+    tickWorld(w, { moonTargets: [latLonToDir(0, 0)] }, DT);
+    for (let i = 0; i < 900 && w.ships[0]!.state !== 'docked'; i += 1) {
+      tickWorld(w, { moonTargets: [null] }, DT);
+    }
+    expect(w.ships[0]!.state).toBe('docked');
+    expect(w.groupReleased[0]).toBe(1);
+    // Yol için Ay'ı 90° uzağa al (kuru)
+    tickWorld(w, { moonTargets: [latLonToDir(0, 125)] }, DT);
+    for (let i = 0; i < 1800 && w.villagers[0]!.state !== 'arrived'; i += 1) {
+      tickWorld(w, { moonTargets: [null] }, DT);
+    }
+    expect(w.villagers[0]!.state).toBe('arrived');
+  });
+
+  it('startsAfter olmayan gruplar hep serbesttir; sonuç deterministiktir', () => {
+    const level = { ...gatedLevel(), villagers: [{ from: 0, to: 1, count: 1 }] };
+    const w = createWorld(level, terrainOf(level));
+    expect(w.groupReleased[0]).toBe(1);
+    const run = (): string => {
+      const a = createWorld(gatedLevel(), terrainOf(gatedLevel()));
+      for (let i = 0; i < 600; i += 1) {
+        tickWorld(a, { moonTargets: [i === 0 ? latLonToDir(0, 20) : null] }, DT);
+      }
+      return hashWorld(a);
+    };
+    expect(run()).toBe(run());
+  });
+});
+
+describe('köylü grubu startsAfter: previousGroup', () => {
+  // İki ada ve ortada üçüncü: iki bar; birinci grup A→B, ikinci grup B→C.
+  function chainLevel() {
+    return makeLevel({
+      ships: [],
+      harbors: [],
+      terrain: [
+        { type: 'island', at: [0, 0], radius: 6, height: 1.5 },
+        { type: 'island', at: [0, 30], radius: 6, height: 1.5 },
+        { type: 'island', at: [0, 60], radius: 6, height: 1.5 },
+        { type: 'sandbar', from: [0, 0], to: [0, 30], width: 6, height: 0.8, softness: 0.3 },
+        { type: 'sandbar', from: [0, 30], to: [0, 60], width: 6, height: 0.8, softness: 0.3 },
+      ],
+      paths: {
+        nodes: [
+          [0, 0],
+          [0, 30],
+          [0, 60],
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+        ],
+      },
+      villagers: [
+        { from: 0, to: 1, count: 2 },
+        { from: 1, to: 2, count: 2, startsAfter: 'previousGroup' },
+      ],
+      goals: { primary: [{ type: 'villagersArrived', count: 4 }] },
+    });
+  }
+
+  it('ikinci grup, birinci grup tamamen varana kadar yola çıkmaz (yol açık olsa bile)', () => {
+    const level = chainLevel();
+    const w = createWorld(level, terrainOf(level));
+    // Ay 90°'de: iki bar da yüksek (0.8) ve kuru; ama ikinci grup beklemeli
+    tickWorld(w, { moonTargets: [latLonToDir(0, 90)] }, DT);
+    let firstGroupDone = -1;
+    for (let i = 0; i < 1500; i += 1) {
+      tickWorld(w, { moonTargets: [null] }, DT);
+      const g0 = w.villagers.filter((v) => v.group === 0);
+      const g1 = w.villagers.filter((v) => v.group === 1);
+      const g0Done = g0.every((v) => v.state === 'arrived');
+      if (g0Done && firstGroupDone < 0) firstGroupDone = i;
+      if (!g0Done) {
+        expect(w.groupReleased[1]).toBe(0);
+        expect(g1.every((v) => v.state === 'waiting' && v.edge === -1)).toBe(true);
+      }
+    }
+    expect(firstGroupDone).toBeGreaterThan(0);
+    expect(w.villagers.every((v) => v.state === 'arrived')).toBe(true);
+    expect(w.status).toBe('won');
+  });
+});

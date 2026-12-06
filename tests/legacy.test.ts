@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LEGACY_LEVEL_IDS,
+  FESTIVAL_SPACING_DEG,
   LEGACY_SPACING_DEG,
   computeLegacy,
   rewardOf,
@@ -22,6 +23,37 @@ describe('bölüm sonu ödülleri', () => {
     expect(rewardOf('1-2')).toBe('window');
     expect(rewardOf('2-1')).toBe('house');
     expect(rewardOf('2-4')).toBe('window');
+    expect(rewardOf('2-10')).toBe('festival');
+    expect(rewardOf('2-7')).toBe('house');
+    expect(rewardOf('2-8')).toBe('window');
+  });
+});
+
+describe('2-10 fener festivali', () => {
+  it('bölüm kazanılınca gezegende fener festivali kurulur; öncesinde yoktur', () => {
+    for (const id of ['2-8', '2-10']) {
+      const l = level(id);
+      const terrain = createTerrainFromLevel(l);
+      const before = new Set(ALL);
+      before.delete('2-10');
+      expect(computeLegacy(l, terrain, before).some((i) => i.kind === 'festival')).toBe(false);
+      const items = computeLegacy(l, terrain, ALL);
+      const festival = items.find((i) => i.source === '2-10');
+      expect(festival?.kind).toBe('festival');
+      expect(festival?.lit).toBe(true);
+    }
+  });
+
+  it('festival alanı diğer öğelerden en az FESTIVAL_SPACING_DEG uzakta', () => {
+    for (const l of listLevels()) {
+      const items = computeLegacy(l, createTerrainFromLevel(l), ALL);
+      const fest = items.find((i) => i.kind === 'festival');
+      if (!fest) continue;
+      for (const other of items) {
+        if (other === fest) continue;
+        expect(angleDeg(fest.dir, other.dir)).toBeGreaterThanOrEqual(FESTIVAL_SPACING_DEG - 1e-6);
+      }
+    }
   });
 });
 

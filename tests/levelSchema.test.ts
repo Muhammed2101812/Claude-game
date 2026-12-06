@@ -291,3 +291,69 @@ describe('loadLevelsFromModules', () => {
     );
   });
 });
+
+describe('validateLevel (F4.3: arches ve startsAfter)', () => {
+  function withPaths(): Record<string, unknown> {
+    const lvl = validLevel();
+    lvl['paths'] = {
+      nodes: [
+        [0, 60],
+        [0, 90],
+      ],
+      edges: [[0, 1]],
+    };
+    lvl['villagers'] = [{ from: 0, to: 1, count: 2, startsAfter: 'shipsDocked' }];
+    lvl['arches'] = [{ at: [0, 75], heading: 90 }];
+    return lvl;
+  }
+
+  it('geçerli arches ve startsAfter kabul edilir', () => {
+    expect(errorsOf(withPaths())).toEqual([]);
+  });
+
+  it('arches: enlem aralığı, eksik heading ve bilinmeyen anahtar raporlanır', () => {
+    const lvl = withPaths();
+    lvl['arches'] = [
+      { at: [95, 75], heading: 90 },
+      { at: [0, 75] },
+      { at: [0, 0], heading: 1, x: 1 },
+    ];
+    expect(errorsOf(lvl)).toEqual([
+      'arches[0].at[0]: enlem [-90, 90] aralığında olmalı',
+      'arches[1].heading: sayı olmalı',
+      'arches[2].x: bilinmeyen anahtar',
+    ]);
+  });
+
+  it('startsAfter: bilinmeyen koşul reddedilir', () => {
+    const lvl = withPaths();
+    lvl['villagers'] = [{ from: 0, to: 1, count: 2, startsAfter: 'sonra' }];
+    expect(errorsOf(lvl)).toEqual([
+      'villagers[0].startsAfter: bilinmeyen koşul; geçerli: shipsDocked, previousGroup',
+    ]);
+  });
+
+  it("startsAfter 'previousGroup' ilk grupta kullanılamaz, sonraki gruplarda geçerlidir", () => {
+    const lvl = withPaths();
+    lvl['villagers'] = [{ from: 0, to: 1, count: 2, startsAfter: 'previousGroup' }];
+    expect(errorsOf(lvl)).toEqual([
+      "villagers[0].startsAfter: 'previousGroup' ilk grupta kullanılamaz",
+    ]);
+    lvl['villagers'] = [
+      { from: 0, to: 1, count: 2 },
+      { from: 1, to: 0, count: 1, startsAfter: 'previousGroup' },
+    ];
+    lvl['goals'] = { primary: [{ type: 'villagersArrived', count: 3 }] };
+    expect(errorsOf(lvl)).toEqual([]);
+  });
+
+  it("startsAfter 'shipsDocked' gemi ve liman gerektirir", () => {
+    const lvl = withPaths();
+    lvl['ships'] = [];
+    lvl['harbors'] = [];
+    lvl['goals'] = { primary: [{ type: 'villagersArrived', count: 2 }] };
+    expect(errorsOf(lvl)).toEqual([
+      "villagers[0].startsAfter: 'shipsDocked' için bölümde en az bir gemi ve liman olmalı",
+    ]);
+  });
+});

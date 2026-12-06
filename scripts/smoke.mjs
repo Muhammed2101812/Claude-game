@@ -3,11 +3,11 @@
  *
  * `dist/` üzerinde kendi `vite preview` sunucusunu boş bir portta başlatır, işi bitince kapatır
  * (önce `npm run build` gerekir). Chromium'u swiftshader ile açar ve şunları doğrular:
- *   - 13 oyun bölümünün (1-1…1-8, 2-1…2-5) hepsinde başlangıç ekran görüntüsü alınıyor; gemi, liman,
+ *   - 18 oyun bölümünün (1-1…1-8, 2-1…2-10) hepsinde başlangıç ekran görüntüsü alınıyor; gemi, liman,
  *     köy ve köylüler varsayılan kamerada ya da en fazla tek kamera dönüşüyle görünüyor ve Ay'ın
  *     görseli onları örtmüyor
  *   - 1-1, 1-2, 1-3, 1-4 gerçek Ay sürüklemesiyle (Pointer Events) çözülüyor, kazanma kartı çıkıyor,
- *     "Sonraki" bir sonraki bölümü açıyor; temsilci bölümler (1-8, 2-4, 2-5) de sürüklemeyle
+ *     "Sonraki" bir sonraki bölümü açıyor; temsilci bölümler (1-8, 2-4, 2-5, 2-6, 2-9, 2-10) de sürüklemeyle
  *     çözülüyor (gemi, köylü, sel yıldızı ve ikilem bölümleri)
  *   - menü akışı: ana ekran → Başla → 1-1 (el öğreticisi görünür, sürüklenince kaybolur) → kazanma →
  *     Sonraki; HUD ana menü düğmesi → "Devam et"; bölüm haritası (açık/kilitli/yakında, yıldızlar);
@@ -139,6 +139,38 @@ const SOLUTIONS = {
     [1200, 58],
     [1500, 100],
   ],
+  '2-6': [
+    [0, -5],
+    [40, -30],
+    [300, -30],
+    [700, 104],
+  ],
+  '2-7': [
+    [0, 70],
+    [20, 110],
+  ],
+  '2-8': [
+    [0, 40],
+    [60, 40],
+    [180, 98],
+    [780, 98],
+    [900, 148],
+  ],
+  '2-9': [
+    [0, 10],
+    [60, 10],
+    [360, 90],
+    [480, 90],
+    [600, 152],
+  ],
+  '2-10': [
+    [0, 10],
+    [30, 55],
+    [170, 55],
+    [230, 90],
+    [480, 90],
+    [540, 150],
+  ],
 };
 const STARS = {
   '1-1': 1,
@@ -154,9 +186,19 @@ const STARS = {
   '2-3': 1,
   '2-4': 2,
   '2-5': 1,
+  '2-6': 2,
+  '2-7': 2,
+  '2-8': 1,
+  '2-9': 1,
+  '2-10': 3,
 };
-const VILLAGE_LEVELS = new Set(['2-1', '2-2', '2-3', '2-4', '2-5']);
+const VILLAGE_LEVELS = new Set(['2-1', '2-2', '2-3', '2-4', '2-5', '2-7', '2-8', '2-9', '2-10']);
 const LIGHTHOUSE_LEVELS = new Set(['1-8']);
+/** F4.3: kemerli bölümde (2-7) kemer InstancedMesh'i +1 draw call. */
+const ARCH_LEVELS = new Set(['2-7']);
+const ARCH_DRAW_CALLS = 1;
+/** İnci toplamak için ekranda dokunulacak sim tick'i (çözüm sırasında Ay bırakılıp tekrar tutulur). */
+const PEARL_TAPS = { '2-6': 240, '2-10': 190 };
 /** Oyun sırası: tests/levelSelect.test.ts ile aynı. */
 const LEVEL_ORDER = [
   '1-1',
@@ -172,10 +214,15 @@ const LEVEL_ORDER = [
   '2-3',
   '2-4',
   '2-5',
+  '2-6',
+  '2-7',
+  '2-8',
+  '2-9',
+  '2-10',
 ];
 /** Gerçek sürüklemeyle çözülen zincir ("Sonraki" akışı) ve temsilci bölümler. */
 const CHAIN = ['1-1', '1-2', '1-3', '1-4'];
-const REPRESENTATIVE = ['1-8', '2-4', '2-5'];
+const REPRESENTATIVE = ['1-8', '2-4', '2-5', '2-6', '2-9', '2-10'];
 /** Ay görseli ile gemi/köy/köylü merkezi arasındaki en az ekran uzaklığı (px). */
 const MIN_MOON_CLEARANCE_PX = 30;
 
@@ -257,14 +304,27 @@ const hook = (page, fn, ...args) =>
   page.evaluate(([name, a]) => window.__gelgit[name](...a), [fn, args]);
 
 /** Ay'ı gerçek pointer olaylarıyla, sim zamanına bağlı bir anahtar kare dizisine göre sürükler. */
-async function dragSolve(page, script, maxWallMs = 180000) {
+async function dragSolve(page, script, maxWallMs = 180000, pearlTapTick = null) {
   const startPos = await hook(page, 'orbitScreenPos', await hook(page, 'moonLon'));
   await page.mouse.move(startPos.x, startPos.y);
   await page.mouse.down();
   const t0 = Date.now();
   let status = 'playing';
+  let tapped = pearlTapTick === null;
   while (Date.now() - t0 < maxWallMs) {
     const tick = (await hook(page, 'simTime')) * 60;
+    if (!tapped && tick >= pearlTapTick) {
+      // İnci: Ay'ı bırak, inciye dokun, Ay'ı yeniden tut
+      tapped = true;
+      await page.mouse.up();
+      const pearl = (await hook(page, 'screenInfo')).pearls[0];
+      if (pearl) await page.mouse.click(pearl.x, pearl.y);
+      await page.waitForTimeout(150);
+      const grab = await hook(page, 'orbitScreenPos', await hook(page, 'moonLon'));
+      await page.mouse.move(grab.x, grab.y);
+      await page.mouse.down();
+      continue;
+    }
     const pos = await hook(page, 'orbitScreenPos', lonAt(script, tick));
     await page.mouse.move(pos.x, pos.y);
     status = await hook(page, 'worldStatus');
@@ -305,7 +365,7 @@ async function main() {
 
   try {
     // 0. Başlangıç görünürlüğü: her bölüm için başlangıç görüntüsü; her şey görünür ve Ay örtmüyor
-    log('Başlangıç görünürlüğü (13 bölüm)');
+    log('Başlangıç görünürlüğü (18 bölüm)');
     const view = await openPage(browser, baseUrl, 'level=1-1');
     {
       const p = view.page;
@@ -315,11 +375,13 @@ async function main() {
         await p.waitForTimeout(1800); // kamera sıfırlama animasyonu ve ilk kareler
         check((await hook(p, 'levelId')) === id, `${id}: yanlış bölüm açık`);
         await shot(p, `${id}-start`);
+        if (['2-6', '2-7', '2-8', '2-9', '2-10'].includes(id)) await shot(p, `f43-${id}-start`);
         const calls = await hook(p, 'sceneDrawCalls');
         const limit =
           (VILLAGE_LEVELS.has(id) ? MAX_DRAW_CALLS_VILLAGE : MAX_DRAW_CALLS) +
           FX_DRAW_CALLS +
-          (LIGHTHOUSE_LEVELS.has(id) ? LIGHTHOUSE_DRAW_CALLS : 0);
+          (LIGHTHOUSE_LEVELS.has(id) ? LIGHTHOUSE_DRAW_CALLS : 0) +
+          (ARCH_LEVELS.has(id) ? ARCH_DRAW_CALLS : 0);
         log(`  draw call (sahne geçişi): ${calls}`);
         check(calls <= limit, `${id}: draw call ${calls} > ${limit}`);
 
@@ -380,7 +442,7 @@ async function main() {
     // 1. Gerçek sürükleme ile çözüm: zincir (Sonraki akışı) ve temsilci bölümler
     log('Bölümler: gerçek sürükleme ile çözüm');
     const solveAndCheck = async (page, id) => {
-      const status = await dragSolve(page, SOLUTIONS[id]);
+      const status = await dragSolve(page, SOLUTIONS[id], 180000, PEARL_TAPS[id] ?? null);
       check(status === 'won', `${id}: sürükleme ile kazanılamadı (durum: ${status})`);
       await waitWinCard(page);
       const pills = await page.locator('.hud-goal-text').allTextContents();
@@ -472,14 +534,18 @@ async function main() {
     }
     check(flow.errors.length === 0, `Çözüm akışında konsol hatası: ${flow.errors.join(' | ')}`);
 
-    // Son bölüm (2-5) kazanıldı: "Sonraki" bölüm haritasına döner (sıradaki bölüm yok)
+    // Son bölüm (2-10) kazanıldı: "Sonraki" bölüm haritasına döner (sıradaki bölüm yok)
     await page.click('.win-btn.is-primary');
     await page.waitForTimeout(600);
-    check((await hook(page, 'mode')) === 'menu', '2-5\'ten sonra "Sonraki" menüye dönmeli');
+    check((await hook(page, 'mode')) === 'menu', '2-10\'dan sonra "Sonraki" menüye dönmeli');
     check(
       (await page.locator('.menu-levels:not([hidden])').count()) === 1,
-      "2-5'ten sonra bölüm haritası açılmalı",
+      "2-10'dan sonra bölüm haritası açılmalı",
     );
+    // Fener festivali: 2-10 kazanıldığı için bölümde kurulu olmalı (ekran görüntüsü)
+    await hook(page, 'loadLevel', '2-10');
+    await page.waitForTimeout(2500);
+    await shot(page, 'f43-festival');
     await hook(page, 'loadLevel', '1-1');
     await page.waitForTimeout(600);
 
@@ -540,8 +606,8 @@ async function main() {
       const lockedCards = await p.locator('.level-card.is-locked:disabled').count();
       const soonCards = await p.locator('.level-card.is-soon:disabled').count();
       check(openCards === 2, `Bölümler: 2 açık bölüm beklenir (1-1, 1-2), bulunan ${openCards}`);
-      check(lockedCards === 11, `Bölümler: 11 kilitli bölüm beklenir, bulunan ${lockedCards}`);
-      check(soonCards === 5, `Bölümler: 5 "yakında" yuvası beklenir, bulunan ${soonCards}`);
+      check(lockedCards === 16, `Bölümler: 16 kilitli bölüm beklenir, bulunan ${lockedCards}`);
+      check(soonCards === 0, `Bölümler: "yakında" yuvası kalmamalı, bulunan ${soonCards}`);
       check(
         (await p.locator('.level-card.is-open').first().textContent()).includes('★'),
         'Bölümler: kazanılan yıldız görünmeli',
@@ -847,20 +913,10 @@ async function main() {
       check(tickAfter > tickBefore, `oyun kaldığı tick'ten sürmeli (${tickBefore} → ${tickAfter})`);
       check((await hook(p, 'levelId')) === '2-5', 'bağlam sonrası bölüm aynı kalmalı');
       await shot(p, 'f43-context-restored');
-      // Sahne gerçekten yeniden çiziliyor mu: tuval boş (tek renk) olmamalı
-      const distinct = await p.evaluate(() => {
-        const c = document.createElement('canvas');
-        c.width = 64;
-        c.height = 64;
-        const g = c.getContext('2d');
-        g.drawImage(document.getElementById('game-canvas'), 0, 0, 64, 64);
-        const d = g.getImageData(0, 0, 64, 64).data;
-        const seen = new Set();
-        for (let i = 0; i < d.length; i += 16)
-          seen.add(`${d[i] >> 4},${d[i + 1] >> 4},${d[i + 2] >> 4}`);
-        return seen.size;
-      });
-      check(distinct > 6, `bağlam sonrası tuval boş görünüyor (${distinct} renk)`);
+      // Sahne gerçekten yeniden çiziliyor mu: tek renk bir ekran PNG olarak çok küçük sıkışır
+      // (WebGL tuvali preserveDrawingBuffer olmadan 2D'ye kopyalanamaz; ekran görüntüsü güvenilir)
+      const png = await p.screenshot();
+      check(png.length > 60000, `bağlam sonrası ekran boş görünüyor (${png.length} bayt)`);
       // Kayıp/geri dönüş döngüsünde sızıntı yok ve konsol temiz (GL uyarıları hariç)
       check(lost.errors.length === 0, `bağlam kaybı: konsol hatası: ${lost.errors.join(' | ')}`);
       await lost.context.close();

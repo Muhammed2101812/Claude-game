@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { QualityPreset } from '../core/quality';
 import type { Level } from '../levels/schema';
 import { createDecor } from '../render/decor/decor';
+import { createArchVisual } from '../render/decor/arches';
 import { createLegacyVisual } from '../render/decor/legacy';
 import {
   LEGACY_LEVEL_IDS,
@@ -151,6 +152,14 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
   const legacyVisual = createLegacyVisual(options.planetRadius, options.tideScale);
   legacyVisual.setItems(legacyItems);
   group.add(legacyVisual.group);
+  // Kemer dekorları (2-7 Gelgit Mağarası): yalnızca görsel
+  const arches = createArchVisual(
+    level.arches ?? [],
+    terrain,
+    options.planetRadius,
+    options.tideScale,
+  );
+  group.add(arches.group);
   const particles = createBiolumParticles(
     options.quality,
     options.biolumColor,
@@ -236,6 +245,7 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
       decor.setTideScale(scale);
       lighthouses.setTideScale(scale);
       legacyVisual.setTideScale(scale);
+      arches.setTideScale(scale);
     },
     setQuality(quality: QualityPreset): void {
       ocean.setQuality(quality);
@@ -249,6 +259,7 @@ export function createLevelSession(level: Level, options: SessionOptions): Level
       decor.dispose();
       lighthouses.dispose();
       legacyVisual.dispose();
+      arches.dispose();
       particles.dispose();
       ocean.dispose();
       terrainVisual.dispose();
