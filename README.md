@@ -4,7 +4,22 @@ Tarayıcıda, mobil öncelikli oynanan bir **gelgit bulmaca oyunu**. Oyuncu bir 
 
 - **Platform:** Mobil tarayıcı (dikey ekran), masaüstünde de oynanabilir
 - **Teknoloji:** Three.js + TypeScript + Vite
-- **Durum:** Faz 1 – "İlk Büyü" Prototipi (etkileşimli gelgit, ada, Ay sürükleme, yörünge kamera, yıldızlı gökyüzü, bloom ve canlı ayarlar)
+- **Durum:** Faz 4 – 18 bölüm (1-1…1-8, 2-1…2-10), menü ve bölüm haritası, ses, PWA, otomatik kalite ayarı. Gerçek cihaz FPS'i ve oyun testi kullanıcı onayı bekliyor.
+
+## Nasıl oynanır
+
+- **Ay'ı sürükle:** parmağını (ya da fareyi) Ay'ın üstüne koyup gezegenin etrafında kaydır. Ay'ın çektiği yerde su kabarır; Ay'ın tam karşısında da bir kabarma olur.
+- **Boş gökyüzünde sürükle:** kamerayı çevirir. İki parmakla ya da tekerlekle yakınlaştırılır.
+- **Amaç:** her bölümün üstteki göstergeleri doludur: gemiyi limana ulaştır, köylüleri kuru kum yolundan karşıya geçir, köyü sel basmadan bölümü bitir.
+- **Yıldızlar:** bölümü bitirmek 1 yıldız; sel basmadan bitirmek, incileri toplamak (kuruyan incinin üstüne dokun) ya da Ay'ı az gezdirmek ek yıldız kazandırır.
+- Kazandığın bölümler gezegende iz bırakır: evler, yanan pencereler, deniz feneri ve 2-10 sonunda fener festivali.
+
+## Telefona kurulum (PWA)
+
+Oyun bir PWA'dır; ilk açılıştan sonra çevrimdışı da çalışır. Yeni sürüm bir sonraki açılışta etkinleşir, oyun ortasında sayfa yenilenmez.
+
+- **Android (Chrome):** menü → "Ana ekrana ekle" / "Uygulamayı yükle".
+- **iPhone (Safari):** Paylaş → "Ana Ekrana Ekle". Tam ekran yalnızca bu şekilde (standalone) çalışır.
 
 ## Geliştirme
 
@@ -24,6 +39,12 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+```
+
+Tarayıcı duman testi (Playwright/Chromium, `npm run build` sonrası; 10 dakikadan uzun sürebilir):
+
+```bash
+npm run smoke
 ```
 
 Tek bir Vitest test dosyasını çalıştırmak için:
