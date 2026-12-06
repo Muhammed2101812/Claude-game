@@ -98,13 +98,13 @@ Faz 6  Yayın ve dağıtım     ▓▓
 - [x] Ses: ambiyans (gelgit hızına bağlı), müzik katmanları, geri bildirim sesleri
 - [x] Menüler: ana ekran, bölüm seçimi (gezegen haritası), ayarlar
 - [x] Kayıt sistemi (ilerleme, yıldızlar, ayarlar)
-- [ ] Kalite kademeleri + otomatik ayar
+- [x] Kalite kademeleri + otomatik ayar
 - [x] Metinsiz öğretici (el ikonu animasyonları)
 - [x] Bölüm sonu sahneleri (gezegende kalıcı değişiklikler)
-- [ ] PWA: manifest, ikonlar, service worker, çevrimdışı
-- [ ] WebGL context kaybı kurtarma
-- [ ] Playwright duman testi
-- [ ] Bölüm 2'nin kalan 5 bölümü
+- [x] PWA: manifest, ikonlar, service worker, çevrimdışı
+- [x] WebGL context kaybı kurtarma
+- [x] Playwright duman testi
+- [x] Bölüm 2'nin kalan 5 bölümü
 
 **Kabul kriterleri**
 - 18 bölüm, baştan sona metin okumadan oynanabiliyor.
