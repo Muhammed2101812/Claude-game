@@ -6,7 +6,7 @@ Shared instructions for every AI coding agent working in this repository (Gemini
 
 "Gelgit" (working title) is a mobile-first browser puzzle game: the player drags the **Moon** around a tiny ocean planet to control tides (float ships to harbors, expose sand paths for villagers, avoid flooding villages).
 
-**Phase 1 ("İlk Büyü" prototype):** tasks done; real-device FPS and the Go/No-Go playtest are still pending with the user. The user has explicitly allowed Phase 2 to start in parallel, beginning with brief F2.1.
+**Phases 1–4 (MVP, 18 levels):** all tasks are done (briefs F1.1–F4.3 closed). Every acceptance criterion that needs a human is still pending with the user: real-device FPS (mid- and low-end), the Go/No-Go and Phase 2–3 playtests, 4G load time, and PWA install on iOS/Android. Don't open Phase 5 until the user confirms these.
 
 The design docs are the source of truth. They are written in **Turkish**, with English technical terms kept. Write player-facing text and docs in Turkish too.
 
